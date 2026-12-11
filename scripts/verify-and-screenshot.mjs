@@ -1,211 +1,135 @@
+// walks the whole app in a real browser and saves the screenshots the readme
+// and docs page use. needs the dev server: APP_URL=http://localhost:3000
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
 
-const BASE_URL = process.env.APP_URL || "http://127.0.0.1:3415";
+const BASE_URL = process.env.APP_URL || "http://localhost:3000";
 const OUT_DIR = resolve(process.cwd(), "docs/screenshots");
 mkdirSync(OUT_DIR, { recursive: true });
 
-function assert(cond, msg) {
-  if (!cond) throw new Error(`Assertion failed: ${msg}`);
-}
-
-async function run() {
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    permissions: ["clipboard-read", "clipboard-write"],
-  });
-  const page = await context.newPage();
-
-  const consoleErrors = [];
-  const pageErrors = [];
-  page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
-  });
-  page.on("pageerror", (err) => pageErrors.push(err.message));
-
-  // 1. Load Campaign Brief hero view
-  await page.goto(BASE_URL, { waitUntil: "networkidle" });
-  await page.waitForSelector('h1, [role="tablist"]');
-  await page.waitForTimeout(800);
-
-  // Check zero horizontal overflow at 1440px
-  const desktopOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  assert(!desktopOverflow, "Desktop horizontal overflow detected");
-
-  // Check images loaded
-  const brokenImages = await page.evaluate(() =>
-    Array.from(document.querySelectorAll("img"))
-      .filter((img) => !img.complete || img.naturalWidth === 0)
-      .map((img) => img.src),
-  );
-  assert(
-    brokenImages.length === 0,
-    `Broken images on Campaign Brief: ${brokenImages.join(", ")}`,
-  );
-
-  // Wait for primary <video> metadata so duration/frame is loaded
-  await page.waitForFunction(() => {
-    const v = document.querySelector("video");
-    return v && v.readyState >= 1;
-  }, { timeout: 15000 });
-
-  // Verify keyboard ArrowRight seeking on the timeline slider
-  const slider = page.getByRole("slider", { name: "Video timeline" });
-  const beforeMs = Number(await slider.getAttribute("aria-valuenow"));
-  await slider.focus();
-  await page.keyboard.press("ArrowRight");
-  await page.waitForTimeout(150);
-  const afterMs = Number(await slider.getAttribute("aria-valuenow"));
-  assert(
-    afterMs > beforeMs,
-    `Expected timeline slider ArrowRight to advance time (${beforeMs} -> ${afterMs})`,
-  );
-
-  // Run Ask this shoot so the hero screenshot shows grounded copy synthesis too
-  await page.getByRole("button", { name: /Draft copy/i }).click();
-  await page.waitForSelector("text=Grounded cut recommendation");
-  await page.waitForTimeout(300);
-
-  await page.screenshot({
-    path: resolve(OUT_DIR, "01-campaign-brief.png"),
-    fullPage: false,
-  });
-
-  // Cut a second moment to Review Card
-  const cutButtons = page.getByRole("button", { name: /Cut rough cut/i });
-  if ((await cutButtons.count()) > 0) {
-    await cutButtons.first().click();
-    await page.waitForTimeout(400);
-  }
-
-  // Send Ask copy to Review Card
-  await page.getByRole("button", { name: /Use in review card/i }).click();
-  await page.waitForSelector("text=Sent to review card");
-
-  // 2. S3 Bucket tab (connected status + zero-copy external_readonly ingest)
-  await page.getByRole("tab", { name: /S3 bucket/i }).click();
-  await page.waitForSelector("text=Connected AWS S3 bucket");
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll("img")).every(
-      (img) => img.complete && img.naturalWidth > 0,
-    ),
-  );
-  await page.waitForTimeout(200);
-
-  await page.screenshot({
-    path: resolve(OUT_DIR, "02-s3-bucket.png"),
-    fullPage: false,
-  });
-
-  // Trigger zero-copy ingest on an unindexed raw shoot
-  const indexBtn = page.getByRole("button", { name: /Index in place/i }).first();
-  await indexBtn.click();
-  await page.waitForSelector("text=Searchable in place");
-  await page.waitForTimeout(300);
-
-  // Verify custom S3 key ingest preserves the new row (regression check)
-  await page.getByLabel("S3 bucket key").fill("ugc/2026-q4/demo-qa.mp4");
-  await page.getByRole("button", { name: /Ingest S3 key/i }).click();
-  await page.waitForSelector("text=ugc/2026-q4/demo-qa.mp4");
-  await page.waitForTimeout(250);
-
-  // 3. Review Card tab (exported rough cuts + Slack/WhatsApp card)
-  await page.getByRole("tab", { name: /Review card/i }).click();
-  await page.waitForSelector("text=Exported rough cuts");
-  await page.waitForTimeout(500);
-
-  await page.screenshot({
-    path: resolve(OUT_DIR, "03-review-card.png"),
-    fullPage: false,
-  });
-
-  // Exercise Copy Slack message confirmation
-  await page.getByRole("button", { name: /Copy Slack message/i }).click();
-  await page.waitForSelector("text=Copied to clipboard");
-
-  // Exercise WhatsApp toggle
-  await page.getByRole("button", { name: "WhatsApp", exact: true }).click();
-  await page.waitForSelector("text=WhatsApp · Creator Ops Group");
-
-  // 4. UGC Scout tab (Monitors + Simulate new S3 upload)
-  await page.getByRole("tab", { name: /UGC scout/i }).click();
-  await page.waitForSelector("text=Always-on UGC scouts");
-  await page.waitForTimeout(300);
-
-  await page.getByRole("button", { name: /Simulate new S3 upload/i }).click();
-  await page.waitForSelector("text=Devon — 9:16 vertical studio review");
-  await page.waitForTimeout(400);
-
-  await page.screenshot({
-    path: resolve(OUT_DIR, "04-ugc-scout.png"),
-    fullPage: false,
-  });
-
-  // Create a custom monitor
-  await page
-    .getByLabel(/Watch for this visual or spoken beat/i)
-    .fill("creator mentions winter dry skin barrier");
-  await page.getByRole("button", { name: /Add monitor/i }).click();
-  await page.waitForSelector("text=creator-mentions-winter-dry-skin");
-
-  // 5. Open native <dialog> SDK Trace drawer & screenshot
-  await page.getByRole("button", { name: /SDK trace/i }).click();
-  await page.waitForSelector("#sdk-drawer-title");
-  await page.waitForTimeout(300);
-
-  await page.screenshot({
-    path: resolve(OUT_DIR, "05-sdk-trace-drawer.png"),
-    fullPage: false,
-  });
-
-  // Dismiss via Escape key
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(200);
-  const drawerStillOpen = await page.evaluate(() => {
-    const d = document.querySelector("dialog");
-    return Boolean(d && d.open);
-  });
-  assert(!drawerStillOpen, "SDK trace drawer did not close on Escape");
-
-  // 6. Mobile viewport check (390x844) across Campaign brief and UGC scout
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("tab", { name: /UGC scout/i }).click();
-  await page.waitForTimeout(300);
-  const mobileScoutOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  assert(!mobileScoutOverflow, "Mobile (390px) UGC scout horizontal overflow detected");
-
-  await page.getByRole("tab", { name: /Campaign brief/i }).click();
-  await page.waitForTimeout(400);
-  const mobileOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth,
-  );
-  assert(!mobileOverflow, "Mobile (390px) horizontal overflow detected");
-  await page.screenshot({
-    path: resolve(OUT_DIR, "06-mobile-campaign-brief.png"),
-    fullPage: false,
-  });
-
-  await browser.close();
-
-  assert(
-    consoleErrors.length === 0,
-    `Console errors found:\n${consoleErrors.join("\n")}`,
-  );
-  assert(
-    pageErrors.length === 0,
-    `Uncaught page errors found:\n${pageErrors.join("\n")}`,
-  );
-
-  console.log("ALL E2E CHECKS PASSED & 6 SCREENSHOTS SAVED TO docs/screenshots/");
-}
-
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
+const browser = await chromium.launch();
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  permissions: ["clipboard-read", "clipboard-write"],
 });
+const page = await context.newPage();
+const problems = [];
+// slow the server calls down a little so overlapping clicks really overlap
+await page.route("**/_serverFn/**", async (route) => {
+  await new Promise((done) => setTimeout(done, 300));
+  await route.continue();
+});
+page.on("console", (msg) => msg.type() === "error" && problems.push(msg.text()));
+page.on("pageerror", (error) => problems.push(error.message));
+
+const button = (name) => page.getByRole("button", { name });
+const section = (title) => page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });
+const shoot = async (target, name) => {
+  await page.waitForTimeout(500);
+  await target.screenshot({ path: resolve(OUT_DIR, name) });
+};
+const assertNoOverflow = async (label) =>
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} scrolls sideways`);
+
+// signed out: no videos, only the way in
+await page.goto(BASE_URL, { waitUntil: "networkidle" });
+assert.equal(await page.locator("video").count(), 0);
+await assertNoOverflow("signed out");
+await shoot(page, "01-sign-in.png");
+
+// maya sees her three videos and nobody else's
+await button(/^I'm Maya/).click();
+const library = section("Your videos");
+await library.getByRole("heading", { name: "Everyday coral makeup" }).waitFor();
+assert.equal(await library.locator("video").count(), 3);
+// the player knows each video's length before anyone presses play
+await page.waitForFunction(() => [...document.querySelectorAll("video[controls]")].every((v) => v.duration > 60));
+await shoot(page, "02-search.png");
+await shoot(library, "03-library.png");
+
+// every search goes to ice lab, so this needs the videos indexed and tagged user:<folder>.
+// the search lives in the url: a link opens it, and the back button goes back to it
+await page.goto(`${BASE_URL}/?q=${encodeURIComponent("the finished hair")}`, { waitUntil: "networkidle" });
+const search = page.getByRole("searchbox");
+assert.equal(await search.inputValue(), "the finished hair");
+const clips = section("Pick your favorites");
+await button(/^Use this clip:/).first().waitFor({ timeout: 60_000 });
+await search.fill("applying makeup");
+await button("Find clips").click();
+await page.waitForURL(/q=applying\+makeup|q=applying%20makeup/);
+await page.goBack();
+await page.waitForURL(/q=the\+finished\+hair|q=the%20finished%20hair/);
+await page.waitForFunction(() => document.querySelector('input[type="search"]').value === "the finished hair");
+
+// the ideas keep keyboard focus while the search runs
+await page.locator('[aria-label="Ideas to try"] button[aria-disabled="false"]').first().waitFor();
+await button("putting on eyeshadow").focus();
+await page.keyboard.press("Enter");
+assert.equal(await page.evaluate(() => document.activeElement.textContent), "putting on eyeshadow");
+await page.waitForURL(/q=putting/);
+await button(/^Use this clip:/).nth(1).waitFor({ timeout: 60_000 });
+// maya only ever gets her own videos back
+const mine = ["Everyday coral makeup", "Installing a wig", "The lavender farm"];
+for (const heading of await clips.locator("h3").allTextContents()) assert(mine.includes(heading), `${heading} isn't maya's`);
+
+// pick two, write, copy. each clip is a real cut from ice lab
+let cutRequest;
+page.on("request", (request) => {
+  if (request.method() === "POST" && request.postData()?.includes("start_ms")) cutRequest ??= request;
+});
+await button(/^Use this clip:/).first().click();
+await button(/^Added:/).first().waitFor({ timeout: 60_000 });
+await button(/^Use this clip:/).first().click();
+const send = section("Send it to the team");
+await send.getByText("2 clips").waitFor({ timeout: 60_000 });
+await button("Write it for me").click();
+await page.waitForFunction(() => document.querySelector("#caption").value.length > 20, null, { timeout: 60_000 });
+await shoot(send, "04-send.png");
+await button("Copy message").click();
+assert.match(await page.evaluate(() => navigator.clipboard.readText()), /1\. .+ \(\d+:\d\d to \d+:\d\d\)\nhttps:/);
+
+// a written caption leaves with its clip
+await send.getByRole("button", { name: /^Remove / }).first().click();
+await send.getByText("1 clip", { exact: true }).waitFor();
+assert.equal(await page.getByLabel("Caption").inputValue(), "");
+
+// claire can't cut maya's video, even by asking the server directly with maya's request
+await button("Sign out").click();
+await button(/^I'm Claire/).click();
+await library.getByRole("heading", { name: "Yarn unboxing" }).waitFor();
+assert.equal(await page.getByText("Everyday coral makeup").count(), 0);
+assert.equal(new URL(page.url()).search, "", "the last person's search went with them");
+const { "content-length": _length, cookie: _cookie, ...headers } = await cutRequest.allHeaders();
+const asClaire = await context.request.post(cutRequest.url(), { headers, data: cutRequest.postData() });
+const refusal = await asClaire.text();
+assert.match(refusal, /isn't in your library/);
+assert.doesNotMatch(refusal, /makeup-coral|commons/);
+
+// the tutorial starts on whoever is signed in. switching changes the code and who can be found
+const tutorial = section("Example: Build a content marketing app with us step by step");
+await tutorial.getByText("Claire can find it").waitFor();
+assert.equal(await tutorial.getByText("Hidden from Claire").count(), 2);
+await button("Copy step 2").click();
+const step = await page.evaluate(() => navigator.clipboard.readText());
+assert.match(step, /tags: +\["user:claire"\]/);
+assert.doesNotMatch(step, /maya/i);
+// "Copied" goes away when the code changes
+await tutorial.getByRole("radio", { name: "Tessa" }).check({ force: true });
+await button("Copy step 2").waitFor({ timeout: 1000 });
+await shoot(tutorial, "05-step-by-step.png");
+
+assert.match(await page.getByRole("link", { name: "See the code" }).getAttribute("href"), /^https:\/\/github\.com\//);
+
+for (const width of [1024, 768, 390, 320]) {
+  await page.setViewportSize({ width, height: 844 });
+  await assertNoOverflow(`${width}px`);
+}
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(BASE_URL, { waitUntil: "networkidle" });
+await shoot(page, "06-mobile.png");
+
+await browser.close();
+assert.deepEqual(problems, [], "the browser reported errors");
+console.log("All checks passed. 6 screenshots saved to docs/screenshots/");

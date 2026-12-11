@@ -1,143 +1,108 @@
 ---
-title: "Example: Content marketing app"
-description: Build a zero-copy AWS S3 content-marketing workflow that turns raw creator UGC into rough-cut MP4s, Slack/WhatsApp review cards, and always-on UGC monitors using @ice-lab/media.
+title: "Example: Build a content marketing app with us step by step"
+description: Keep each user's videos apart, from upload to search.
 icon: film
 ---
 
-This walkthrough shows how a DTC marketing team indexes raw creator UGC and studio shoots directly inside their private AWS S3 bucket (`external_readonly`), turns a campaign brief into timestamped visual and spoken moments, exports standalone MP4 rough cuts for Slack or WhatsApp review, and keeps an always-on UGC scout watching for new S3 uploads.
+Your app has many users, and each one has their own videos. This page shows how a folder per user becomes a tag, and how to let each user search only their own.
 
-- **Full open-source app:** [`icelab-research/content-marketing-app`](https://github.com/icelab-research/content-marketing-app) (TanStack Start + React + TypeScript + `@ice-lab/media`)
-- **Zero-setup Demo Mode:** Clone and run `pnpm install && pnpm dev` with no API key required, then set `ICELAB_API_KEY` in `.env` to switch to your connected AWS S3 bucket.
+- **See it running:** [content-marketing-example.icelab.sh](https://content-marketing-example.icelab.sh)
+- **Read the code:** [icelab-research/content-marketing-app](https://github.com/icelab-research/content-marketing-app)
 
-![Campaign brief search and video preview stage](/images/examples/content-marketing/01-campaign-brief.png)
+![Maya is signed in: a search box, and below it her own videos](/images/examples/content-marketing/02-search.png)
 
-## Architecture
+## Before you start
 
-```text
-Private AWS S3 bucket (s3://solis-raw-shoots/ugc/2026-q4/)
-  │  Read-only IAM (s3:GetObject, s3:ListBucket, s3:GetBucketLocation)
-  ▼
-Ice Lab API (zero-copy external_readonly — source files never copied)
-  ├── 1. GET  /api/v1/storage/connections   → verify connected bucket
-  ├── 2. POST /api/v1/ingest                → index S3 keys in place
-  ├── 3. POST /api/v1/search                → brief → visual + spoken moments
-  ├── 4. POST /api/v1/assets/{id}/ask       → draft cited hook & caption (SSE)
-  ├── 5. POST /api/v1/clips                 → cut free H.264/AAC MP4 rough cuts
-  └── 6. POST /api/v1/monitors              → always-on scout for new S3 uploads
+- [Connect your S3 bucket](/docs/data-connectors/aws-s3). Your videos stay in it: Ice Lab keeps small thumbnails, transcripts and the search index, never a copy of the video. Clips you cut are deleted a few hours after their link expires.
+- Your app plays videos straight from the bucket with short-lived signed links.
+- Set `ICELAB_API_KEY` on your server. Never send it to the browser.
+
+## Step 1: Give every user a folder
+
+Save each video under its owner's folder. That's the only thing your app has to get right.
+
+```ts
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+
+// take this from your own login, on your server
+const userId = "maya";
+
+await new S3Client({}).send(
+  new PutObjectCommand({
+    Bucket: process.env.S3_BUCKET,
+    Key: `creators/${userId}/makeup-coral.mp4`,
+    Body: file,
+  }),
+);
 ```
 
-All Ice Lab calls run inside server functions (`createServerFn`) so `ICELAB_API_KEY` never leaves your backend.
+## Step 2: Turn folders into tags
 
-## Step 1: Verify the connected S3 bucket
+In [**Console → Organization Settings → Data connectors**](https://console.icelab.sh/settings/org?tab=connectors), open your bucket and turn on **auto sync** with:
 
-Check that your organization has an active `external_readonly` bucket before submitting S3 keys. `listStorageConnections()` never returns AWS credentials:
+```text
+Folder:        creators/
+Path template: {user}/{filename}
+```
+
+Ice Lab then finds new videos by itself and saves each one with:
+
+```text
+tags:     ["user:maya"]
+metadata: { user: "maya", original_filename: "makeup-coral.mp4" }
+```
+
+The preview in the Console shows what each file will get before you save.
+
+You don't have to call ingest. Use [`POST /api/v1/ingest`](/docs/api/ingest) only when a video should be searchable right away, or to add tags the folders don't hold:
+
+```ts
+await client.ingest({
+  source: "s3",
+  bucket_key: "creators/maya/makeup-coral.mp4",
+  storage_mode: "external_readonly",
+  tags: ["user:maya"],
+  metadata: { user: "maya", original_filename: "makeup-coral.mp4" },
+});
+```
+
+<Note tone="info">
+Auto sync with path templates is rolling out. Until your account has it, **Scan bucket** finds the videos but doesn't tag them, so add the tag with ingest as above.
+</Note>
+
+## Step 3: Search only their videos
+
+A video has to match every tag, so Maya never sees anyone else's. Set the user from your own login, on your server. If the browser could choose it, people could search each other's videos.
 
 ```ts
 import { IceLabMedia } from "@ice-lab/media";
 
-const client = new IceLabMedia({
-  apiKey: process.env.ICELAB_API_KEY!,
-});
+const client = new IceLabMedia({ apiKey: process.env.ICELAB_API_KEY! });
 
-const { connections } = await client.listStorageConnections();
-const bucket = connections[0];
-if (!bucket) {
-  throw new Error("Connect an AWS S3 bucket in Console → Organization Settings → Data connectors.");
+// again from your own login, never from the browser
+const userId = "maya";
+
+const { results } = await client.search({
+  query: "a close-up",
+  tags: [`user:${userId}`],
+});
+```
+
+## Step 4: Show whose video it is
+
+Look up each result to get back the folder and file name Ice Lab saved in step 2.
+
+```ts
+for (const hit of results) {
+  const { metadata } = await client.getAsset(hit.asset_id!);
+  console.log(metadata?.user, metadata?.original_filename);
+  // "maya" "makeup-coral.mp4"
 }
 ```
 
-## Step 2: Index raw creator shoots in place (`external_readonly`)
-
-Submit keys under your configured prefix with `storage_mode: "external_readonly"` and poll until the shoot reaches `ready`:
-
-```ts
-const { task_id } = await client.ingest({
-  source: "s3",
-  bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
-  storage_mode: "external_readonly",
-  asset_id: "unboxing-reaction-01",
-  index: "ugc-q4-launch",
-  tags: ["ugc", "unboxing", "hook"],
-});
-
-const task = await client.pollTask(task_id, { intervalMs: 2_000, timeoutMs: 120_000 });
-if (task.status === "failed") {
-  throw new Error(task.error ?? "Ingest failed");
-}
-```
-
-![Connected AWS S3 bucket and zero-copy ingest queue](/images/examples/content-marketing/02-s3-bucket.png)
-
-## Step 3: Turn a campaign brief into ranked moments + grounded copy
-
-Search across visual frames and spoken transcripts with a pre-allocated `idempotencyKey` so retries never double-charge:
-
-```ts
-const { results } = await client.search(
-  {
-    query: "15s TikTok launch hook showing unboxing reaction and product close-up",
-    index: "ugc-q4-launch",
-    types: ["video", "transcript"],
-    threshold: 0.65,
-    limit: 12,
-  },
-  { idempotencyKey: crypto.randomUUID() },
-);
-```
-
-To draft a hook and social caption grounded directly in the top shoot's frames and transcript, stream `askAsset()`:
-
-```ts
-let draft = "";
-for await (const evt of client.askAsset(results[0]!.asset_id!, {
-  question: "Draft a 15-second TikTok launch hook & caption grounded in what happens on camera.",
-  index: "ugc-q4-launch",
-})) {
-  if (evt.event === "text") draft += evt.data.text;
-}
-```
-
-## Step 4: Cut standalone MP4 rough cuts for Slack or WhatsApp review
-
-Cutting clips via `POST /api/v1/clips` is **free** once footage is indexed and returns a 1-hour pre-signed H.264/AAC MP4 URL (cached on repeated calls for identical timestamps):
-
-```ts
-const top = results[0]!;
-const clip = await client.createClip({
-  asset_id: top.asset_id!,
-  index: "ugc-q4-launch",
-  start_ms: top.start_ms,
-  end_ms: top.end_ms,
-});
-
-// Share clip.clip_url alongside drafted hook + caption in Slack or WhatsApp
-```
-
-![Exported rough cuts and Slack review card](/images/examples/content-marketing/03-review-card.png)
-
-## Step 5: Keep an always-on UGC scout watching new S3 shoots
-
-Create a saved monitor so every newly indexed S3 shoot is automatically checked for recurring campaign beats, then poll structured match events:
-
-```ts
-const monitor = await client.createMonitor({
-  text: "creator opens package with genuine surprise reaction or product reveal",
-  slug: "unboxing-reaction-hook",
-  index: "ugc-q4-launch",
-  threshold: 0.72,
-});
-
-const { items } = await client.listMonitorEvents(monitor.id, {
-  matched_only: true,
-  limit: 20,
-});
-```
-
-![Always-on UGC monitors and matched feed](/images/examples/content-marketing/04-ugc-scout.png)
+`getAsset` returns any video in your account. Before you cut a clip or write a caption, check that `metadata.user` is the signed-in user, as this app does.
 
 ## Related
 
 - [AWS S3 data connector setup](/docs/data-connectors/aws-s3)
-- [HTTP API: Clips and export endpoints](/docs/api/clips-and-export)
-- [HTTP API: Monitors endpoints](/docs/api/monitors)
-- [TypeScript SDK (`@ice-lab/media`)](/docs/sdks)
+- [TypeScript SDK](/docs/sdks)

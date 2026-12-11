@@ -1,649 +1,250 @@
-import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
-import { BriefSearchPanel } from "../components/BriefSearchPanel";
-import { ReviewCardPanel } from "../components/ReviewCardPanel";
-import { S3BucketPanel } from "../components/S3BucketPanel";
-import { SdkTraceDrawer } from "../components/SdkTraceDrawer";
-import { TopBar } from "../components/TopBar";
-import { UgcScoutPanel } from "../components/UgcScoutPanel";
-import {
-  CAMPAIGN_BRIEF_PRESETS,
-  searchDemoMoments,
-} from "../server/demo-catalog";
-import {
-  askAssetFn,
-  createMonitorFn,
-  exportClipFn,
-  getWorkspaceStateFn,
-  ingestS3ObjectFn,
-  searchBriefFn,
-  simulateIncomingS3UploadFn,
-  toggleMonitorFn,
-} from "../server/workflow";
-import type {
-  AskVideoResult,
-  ExportedClip,
-  MomentHit,
-  RuntimeMode,
-  S3ShootAsset,
-  SdkTraceEntry,
-  UgcMonitor,
-  UgcMonitorEvent,
-  WorkflowTab,
-} from "../shared/types";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { createFileRoute, useRouter, useRouterState } from "@tanstack/react-router";
+import { Code } from "lucide-react";
+import { BucketMark } from "../components/BucketBuddy";
+import { ClipCard } from "../components/ClipCard";
+import { SearchHero, SignInHero } from "../components/Hero";
+import { Library } from "../components/Library";
+import { SendCard } from "../components/SendCard";
+import { quietButtonStyles } from "../components/styles";
+import { Tutorial } from "../components/Tutorial";
+import { cutClipFn, getStudioFn, searchFn, signInFn, signOutFn, writeCaptionFn } from "../server/workflow";
+import type { User } from "../shared/library";
+import type { Clip, Moment, StudioVideo } from "../shared/types";
 
-const DEFAULT_BRIEF = CAMPAIGN_BRIEF_PRESETS[0].query;
+const REPO_URL = "https://github.com/icelab-research/content-marketing-app";
+const FIRST_PAGE = 3;
+
+type SearchParams = { q?: string };
 
 export const Route = createFileRoute("/")({
-  loader: async () => {
-    const workspace = await getWorkspaceStateFn({ data: {} });
-    const readyIds = workspace.assets
-      .filter((a) => a.status === "ready")
-      .map((a) => a.asset_id);
-
-    const initialHits =
-      workspace.default_mode === "demo"
-        ? searchDemoMoments({
-            query: DEFAULT_BRIEF,
-            indexedAssetIds: readyIds,
-            modalities: ["video", "transcript"],
-            threshold: 0.55,
-            assets: workspace.assets,
-          })
-        : [];
-
-    return {
-      workspace,
-      initialHits,
-    };
+  validateSearch: ({ q }: Record<string, unknown>): SearchParams => ({
+    q: typeof q === "string" && q.trim() ? q.trim() : undefined,
+  }),
+  loaderDeps: ({ search }) => search,
+  // the search runs here, so a shared link or the back button shows the same clips
+  loader: async ({ deps: { q } }) => {
+    const studio = await getStudioFn();
+    if (!studio.user || !q) return { ...studio, moments: null };
+    try {
+      return { ...studio, moments: await searchFn({ data: q }) };
+    } catch (error) {
+      return { ...studio, moments: null, problem: error instanceof Error ? error.message : "Search didn't work." };
+    }
   },
-  component: ContentStudioPage,
+  component: HomePage,
 });
 
-function buildInitialClip(hit: MomentHit | undefined): ExportedClip[] {
-  if (!hit) return [];
-  const startSec = (hit.start_ms / 1000).toFixed(1);
-  const endSec = (hit.end_ms / 1000).toFixed(1);
-  return [
-    {
-      id: `clip_${hit.asset_id}_${hit.start_ms}_${hit.end_ms}`,
-      asset_id: hit.asset_id,
-      title: hit.title,
-      creator: hit.creator,
-      start_ms: hit.start_ms,
-      end_ms: hit.end_ms,
-      clip_url: `${hit.playback_url}#t=${startSec},${endSec}`,
-      source_playback_url: hit.playback_url,
-      expires_at: "2026-12-11T05:00:00.000Z",
-      size_bytes: Math.round(((hit.end_ms - hit.start_ms) / 1000) * 312_000),
-      content_type: "video/mp4",
-      thumbnail_url: hit.thumbnail_url,
-      transcript_snippet: hit.transcript_snippet,
-      is_demo_cut: true,
-    },
-  ];
-}
+/** runs one server call: marks it busy and shows what went wrong. */
+type Run = <T>(name: string, call: () => Promise<T>, onDone: (result: T) => void) => Promise<void>;
 
-function ContentStudioPage() {
-  const { workspace, initialHits } = Route.useLoaderData();
+function HomePage() {
+  const data = Route.useLoaderData();
+  const { user, videos, pictures } = data;
+  const router = useRouter();
+  const navigate = Route.useNavigate();
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [problem, setProblem] = useState<string>();
+  const searchProblem = "problem" in data ? data.problem : undefined;
+  useEffect(() => setProblem(searchProblem), [searchProblem]);
 
-  const [mode, setMode] = useState<RuntimeMode>(workspace.default_mode);
-  const [activeTab, setActiveTab] = useState<WorkflowTab>("brief");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const [connection, setConnection] = useState(workspace.connection);
-  const [assets, setAssets] = useState<S3ShootAsset[]>(workspace.assets);
-  const [monitors, setMonitors] = useState<UgcMonitor[]>(workspace.monitors);
-  const [monitorEvents, setMonitorEvents] = useState<UgcMonitorEvent[]>(
-    workspace.monitor_events,
-  );
-  const [traces, setTraces] = useState<SdkTraceEntry[]>(workspace.traces);
-  const [warning, setWarning] = useState<string | undefined>(workspace.warning);
-
-  // Brief Search & Ask state
-  const [brief, setBrief] = useState<string>(DEFAULT_BRIEF);
-  const [modalities, setModalities] = useState<Array<"video" | "transcript">>([
-    "video",
-    "transcript",
-  ]);
-  const [hits, setHits] = useState<MomentHit[]>(initialHits);
-  const [selectedHit, setSelectedHit] = useState<MomentHit | null>(
-    initialHits[0] ?? null,
-  );
-  const [tookMs, setTookMs] = useState<number | null>(
-    workspace.default_mode === "demo" ? 41 : null,
-  );
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-
-  const [askResult, setAskResult] = useState<AskVideoResult | null>(null);
-  const [asking, setAsking] = useState(false);
-
-  // Ingest state
-  const [ingestingAssetId, setIngestingAssetId] = useState<string | null>(null);
-  const [ingestError, setIngestError] = useState<string | null>(null);
-
-  // Review Card / Clips state
-  const [exportedClips, setExportedClips] = useState<ExportedClip[]>(() =>
-    buildInitialClip(initialHits[0]),
-  );
-  const [cuttingClipId, setCuttingClipId] = useState<string | null>(null);
-  const [hookCopy, setHookCopy] = useState(
-    "“Wait—I did not expect a skincare drop to feel this weighty.”",
-  );
-  const [captionCopy, setCaptionCopy] = useState(
-    "Unfiltered first-open reaction + overhead Q4 Barrier Kit close-up. Cut straight from our private AWS S3 shoot folder in seconds via Ice Lab.",
-  );
-  const [ctaCopy, setCtaCopy] = useState(
-    "Shop the Q4 Barrier Kit — solisgoods.co/kit",
-  );
-
-  // UGC Scout state
-  const [creatingMonitor, setCreatingMonitor] = useState(false);
-  const [togglingMonitorId, setTogglingMonitorId] = useState<string | null>(
-    null,
-  );
-  const [simulatingUpload, setSimulatingUpload] = useState(false);
-  const [scoutError, setScoutError] = useState<string | null>(null);
-
-  // Subtle status banner for cross-tab confirmations
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (!statusNotice) return;
-    const t = setTimeout(() => setStatusNotice(null), 4000);
-    return () => clearTimeout(t);
-  }, [statusNotice]);
-
-  function pushTrace(entry: SdkTraceEntry) {
-    setTraces((prev) => [entry, ...prev].slice(0, 30));
-  }
-
-  async function handleToggleMode(next: RuntimeMode) {
-    if (next === mode) return;
-    setMode(next);
-    const fresh = await getWorkspaceStateFn({ data: { mode: next } });
-    setConnection(fresh.connection);
-    setAssets(fresh.assets);
-    setMonitors(fresh.monitors);
-    setMonitorEvents(fresh.monitor_events);
-    setTraces(fresh.traces);
-    setWarning(fresh.warning);
-    if (next === "demo") {
-      const demoHits = searchDemoMoments({
-        query: brief,
-        indexedAssetIds: fresh.assets
-          .filter((a) => a.status === "ready")
-          .map((a) => a.asset_id),
-        modalities,
-        threshold: 0.55,
-        assets: fresh.assets,
-      });
-      setHits(demoHits);
-      setSelectedHit(demoHits[0] ?? null);
-    } else {
-      setHits([]);
-      setSelectedHit(null);
-    }
-  }
-
-  async function handleRunSearch(queryOverride?: string) {
-    const query = (queryOverride ?? brief).trim();
-    if (!query) return;
-    setSearching(true);
-    setSearchError(null);
+  const run: Run = async (name, call, onDone) => {
+    setBusy((all) => new Set(all).add(name));
+    setProblem(undefined);
     try {
-      const readyIds = assets
-        .filter((a) => a.status === "ready")
-        .map((a) => a.asset_id);
-      const res = await searchBriefFn({
-        data: {
-          mode,
-          query,
-          index: workspace.index_name,
-          modalities,
-          threshold: 0.55,
-          indexedAssetIds: readyIds,
-          demoAssets: assets,
-        },
-      });
-      setHits(res.results);
-      setSelectedHit(res.results[0] ?? null);
-      setTookMs(res.took_ms);
-      pushTrace(res.trace);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error
-          ? err.message
-          : "Search failed. Check your Ice Lab API key and index.",
-      );
+      onDone(await call());
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "That didn't work. Try again.");
     } finally {
-      setSearching(false);
+      setBusy((all) => new Set([...all].filter((item) => item !== name)));
     }
-  }
+  };
 
-  function handleToggleModality(mod: "video" | "transcript") {
-    setModalities((prev) => {
-      if (prev.includes(mod)) {
-        // Keep at least one modality active
-        if (prev.length === 1) return prev;
-        return prev.filter((m) => m !== mod);
-      }
-      return [...prev, mod];
-    });
-  }
-
-  async function handleIngestAsset(
-    asset: S3ShootAsset,
-    sourceAssets?: S3ShootAsset[],
-  ) {
-    setIngestingAssetId(asset.asset_id);
-    setIngestError(null);
-    setAssets((prev) =>
-      prev.map((a) =>
-        a.asset_id === asset.asset_id ? { ...a, status: "indexing" } : a,
-      ),
+  function changeUser(change: () => Promise<unknown>) {
+    // the last person's search goes with them
+    return run("login", () => change().then(() => navigate({ search: {} })).then(() => router.invalidate()), () =>
+      window.scrollTo({ top: 0 }),
     );
-    try {
-      const res = await ingestS3ObjectFn({
-        data: {
-          mode,
-          bucket_key: asset.bucket_key,
-          asset_id: asset.asset_id,
-          index: workspace.index_name,
-          tags: asset.tags,
-        },
-      });
-      pushTrace(res.trace);
-      const indexedAt = new Date().toISOString();
-      const base = sourceAssets ?? assets;
-      const nextAssets = base.map((a) =>
-        a.asset_id === asset.asset_id
-          ? {
-              ...a,
-              status: res.status,
-              task_id: res.task_id,
-              indexed_at: indexedAt,
-            }
-          : a,
-      );
-      setAssets((prev) =>
-        prev.map((a) =>
-          a.asset_id === asset.asset_id
-            ? {
-                ...a,
-                status: res.status,
-                task_id: res.task_id,
-                indexed_at: indexedAt,
-              }
-            : a,
-        ),
-      );
-      setStatusNotice(
-        `Indexed ${asset.filename} in place via external_readonly — ready for brief search.`,
-      );
-      if (mode === "demo") {
-        const refreshedHits = searchDemoMoments({
-          query: brief,
-          indexedAssetIds: nextAssets
-            .filter((a) => a.status === "ready")
-            .map((a) => a.asset_id),
-          modalities,
-          threshold: 0.55,
-          assets: nextAssets,
-        });
-        setHits(refreshedHits);
-        if (!selectedHit && refreshedHits[0]) setSelectedHit(refreshedHits[0]);
-      }
-    } catch (err) {
-      setAssets((prev) =>
-        prev.map((a) =>
-          a.asset_id === asset.asset_id ? { ...a, status: "failed" } : a,
-        ),
-      );
-      setIngestError(
-        err instanceof Error
-          ? err.message
-          : "Could not ingest S3 object. Verify bucket permissions and prefix.",
-      );
-    } finally {
-      setIngestingAssetId(null);
-    }
   }
-
-  async function handleIngestCustomKey(bucketKey: string, assetId: string) {
-    const newAsset: S3ShootAsset = {
-      asset_id: assetId,
-      bucket_key: bucketKey,
-      filename: bucketKey.split("/").pop() ?? bucketKey,
-      title: assetId,
-      creator: mode === "live" ? "Connected S3 shoot" : "Custom S3 take",
-      shoot_label: workspace.index_name,
-      duration_ms: 14_000,
-      size_bytes: 4_200_000,
-      aspect: "16:9",
-      status: "unindexed",
-      storage_mode: "external_readonly",
-      tags: ["ugc", "s3-custom"],
-      thumbnail_url: "https://assets.mixkit.co/videos/40549/40549-thumb-720-0.jpg",
-      playback_url: "https://assets.mixkit.co/videos/40549/40549-720.mp4",
-    };
-    const nextList = [newAsset, ...assets];
-    setAssets(nextList);
-    await handleIngestAsset(newAsset, nextList);
-  }
-
-  async function handleAskVideo(asset: S3ShootAsset, question: string) {
-    setAsking(true);
-    setSearchError(null);
-    try {
-      const res = await askAssetFn({
-        data: {
-          mode,
-          asset,
-          question,
-          index: workspace.index_name,
-        },
-      });
-      setAskResult(res.result);
-      pushTrace(res.trace);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error ? err.message : "Could not run Ask Video.",
-      );
-    } finally {
-      setAsking(false);
-    }
-  }
-
-  async function handleCutClip(hit: MomentHit) {
-    setCuttingClipId(hit.clip_id);
-    setSearchError(null);
-    try {
-      const res = await exportClipFn({
-        data: {
-          mode,
-          index: workspace.index_name,
-          hit,
-        },
-      });
-      setExportedClips((prev) => {
-        if (prev.some((c) => c.id === res.clip.id)) return prev;
-        return [...prev, res.clip];
-      });
-      pushTrace(res.trace);
-      setStatusNotice(`Exported MP4 rough cut from ${hit.title} to Review Card.`);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error ? err.message : "Clip cut failed.",
-      );
-    } finally {
-      setCuttingClipId(null);
-    }
-  }
-
-  async function handleCreateMonitor(input: {
-    text: string;
-    slug: string;
-    threshold: number;
-  }) {
-    setCreatingMonitor(true);
-    setScoutError(null);
-    try {
-      const res = await createMonitorFn({
-        data: {
-          mode,
-          text: input.text,
-          slug: input.slug,
-          index: workspace.index_name,
-          threshold: input.threshold,
-        },
-      });
-      setMonitors((prev) => [res.monitor, ...prev]);
-      pushTrace(res.trace);
-      setStatusNotice(`Created UGC monitor "${res.monitor.slug}".`);
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not create monitor.",
-      );
-    } finally {
-      setCreatingMonitor(false);
-    }
-  }
-
-  async function handleToggleMonitor(monitorId: string, enabled: boolean) {
-    setTogglingMonitorId(monitorId);
-    setScoutError(null);
-    try {
-      const res = await toggleMonitorFn({
-        data: { mode, monitor_id: monitorId, enabled },
-      });
-      setMonitors((prev) =>
-        prev.map((m) =>
-          m.id === monitorId ? { ...m, enabled: res.enabled } : m,
-        ),
-      );
-      pushTrace(res.trace);
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not update monitor.",
-      );
-    } finally {
-      setTogglingMonitorId(null);
-    }
-  }
-
-  async function handleSimulateIncomingUpload() {
-    setSimulatingUpload(true);
-    setScoutError(null);
-    try {
-      const res = await simulateIncomingS3UploadFn({
-        data: {
-          index: workspace.index_name,
-          activeMonitors: monitors,
-        },
-      });
-      setAssets((prev) =>
-        prev.some((a) => a.asset_id === res.asset.asset_id)
-          ? prev
-          : [res.asset, ...prev],
-      );
-      setMonitorEvents((prev) => [res.event, ...prev]);
-      pushTrace(res.trace);
-      setStatusNotice(
-        `New S3 upload ${res.asset.filename} matched monitor "${res.event.monitor_slug}".`,
-      );
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not simulate S3 drop.",
-      );
-    } finally {
-      setSimulatingUpload(false);
-    }
-  }
-
-  async function handleCutFromEvent(evt: UgcMonitorEvent) {
-    const asset = assets.find((a) => a.asset_id === evt.asset_id);
-    const hit: MomentHit = {
-      clip_id: `${evt.asset_id}:${evt.start_ms}:${evt.end_ms}`,
-      asset_id: evt.asset_id,
-      title: evt.title,
-      creator: evt.creator,
-      bucket_key: evt.bucket_key,
-      start_ms: evt.start_ms,
-      end_ms: evt.end_ms,
-      asset_duration_ms: asset?.duration_ms ?? Math.max(evt.end_ms + 2000, 15_000),
-      score: evt.score,
-      match_type: evt.match_type,
-      provenance: [
-        { source: "visual" },
-        ...(evt.transcript_snippet
-          ? [{ source: "speech" as const, snippet: evt.transcript_snippet }]
-          : []),
-      ],
-      transcript_snippet: evt.transcript_snippet,
-      visual_note: `Matched by always-on monitor ${evt.monitor_slug}`,
-      thumbnail_url: evt.thumbnail_url,
-      playback_url: evt.playback_url,
-      tags: ["monitor-match"],
-    };
-    await handleCutClip(hit);
-    setActiveTab("review");
-  }
-
-  const unindexedCount = assets.filter((a) => a.status === "unindexed").length;
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)]">
-      <TopBar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        connection={connection}
-        mode={mode}
-        liveConfigured={workspace.live_configured}
-        onToggleMode={handleToggleMode}
-        unindexedCount={unindexedCount}
-        clipCount={exportedClips.length}
-        eventCount={monitorEvents.length}
-        traceCount={traces.length}
-        onOpenTraceDrawer={() => setDrawerOpen(true)}
-      />
-
-      {warning && (
-        <div className="border-b border-[var(--hairline)] bg-[var(--warn-bg)] px-4 py-2 text-xs text-[var(--warn)] sm:px-6">
-          <div className="mx-auto max-w-[1400px]">{warning}</div>
-        </div>
-      )}
-
-      {statusNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="border-b border-[var(--hairline)] bg-[var(--signal-wash)] px-4 py-2 text-xs font-medium text-[var(--ink)] sm:px-6"
-        >
-          <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-2">
-            <span>{statusNotice}</span>
+    <>
+      <header className="flex items-center justify-between gap-4 px-gutter py-5">
+        <p className="flex items-center gap-2.5 whitespace-nowrap text-[20px] sm:text-[24px] font-bold tracking-[-0.03em]">
+          <BucketMark />
+          solis studio
+        </p>
+        <div className="flex gap-2">
+          {user && (
             <button
               type="button"
-              onClick={() => setStatusNotice(null)}
-              className="text-xs underline"
+              disabled={busy.has("login")}
+              onClick={() => void changeUser(() => signOutFn())}
+              className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}
             >
-              Dismiss
+              Sign out
             </button>
-          </div>
-        </div>
-      )}
-
-      <main>
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-brief"
-          hidden={activeTab !== "brief"}
-        >
-          {activeTab === "brief" && (
-            <BriefSearchPanel
-              brief={brief}
-              onBriefChange={setBrief}
-              modalities={modalities}
-              onToggleModality={handleToggleModality}
-              onRunSearch={handleRunSearch}
-              searching={searching}
-              tookMs={tookMs}
-              indexName={workspace.index_name}
-              hits={hits}
-              selectedHit={selectedHit}
-              onSelectHit={setSelectedHit}
-              exportedClips={exportedClips}
-              cuttingClipId={cuttingClipId}
-              onCutClip={handleCutClip}
-              onOpenReviewCard={() => setActiveTab("review")}
-              assets={assets}
-              askResult={askResult}
-              asking={asking}
-              onAskVideo={handleAskVideo}
-              onApplyAskCopy={(hook, caption) => {
-                setHookCopy(hook);
-                setCaptionCopy(caption);
-                setStatusNotice("Updated Review Card hook and caption from Ask Video.");
-              }}
-              searchError={searchError}
-            />
           )}
+          <a href={REPO_URL} className={`${quietButtonStyles} whitespace-nowrap ${user ? "max-sm:hidden" : "max-sm:px-4"}`}>
+            <Code size={18} strokeWidth={2.75} aria-hidden="true" />
+            <span>
+              <span className="max-[359px]:sr-only">See the </span>code
+            </span>
+          </a>
         </div>
+      </header>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-bucket"
-          hidden={activeTab !== "bucket"}
-        >
-          {activeTab === "bucket" && (
-            <S3BucketPanel
-              connection={connection}
-              indexName={workspace.index_name}
-              mode={mode}
-              assets={assets}
-              ingestingAssetId={ingestingAssetId}
-              onIngestAsset={handleIngestAsset}
-              onIngestCustomKey={handleIngestCustomKey}
-              onJumpToBrief={() => setActiveTab("brief")}
-              ingestError={ingestError}
-            />
-          )}
-        </div>
-
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-review"
-          hidden={activeTab !== "review"}
-        >
-          {activeTab === "review" && (
-            <ReviewCardPanel
-              clips={exportedClips}
-              onRemoveClip={(id) =>
-                setExportedClips((prev) => prev.filter((c) => c.id !== id))
-              }
-              onBackToBrief={() => setActiveTab("brief")}
-              hookCopy={hookCopy}
-              onHookCopyChange={setHookCopy}
-              captionCopy={captionCopy}
-              onCaptionCopyChange={setCaptionCopy}
-              ctaCopy={ctaCopy}
-              onCtaCopyChange={setCtaCopy}
-              campaignTitle={
-                brief.length > 56 ? `${brief.slice(0, 56)}…` : brief
-              }
-            />
-          )}
-        </div>
-
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-scout"
-          hidden={activeTab !== "scout"}
-        >
-          {activeTab === "scout" && (
-            <UgcScoutPanel
-              mode={mode}
-              indexName={workspace.index_name}
-              monitors={monitors}
-              events={monitorEvents}
-              creatingMonitor={creatingMonitor}
-              simulatingUpload={simulatingUpload}
-              togglingMonitorId={togglingMonitorId}
-              onCreateMonitor={handleCreateMonitor}
-              onToggleMonitor={handleToggleMonitor}
-              onSimulateIncomingUpload={handleSimulateIncomingUpload}
-              onCutFromEvent={handleCutFromEvent}
-              scoutError={scoutError}
-            />
-          )}
-        </div>
+      <main className="grid grid-cols-1 gap-[clamp(56px,7vw,96px)] pb-[clamp(56px,7vw,96px)]">
+        {user ? (
+          // a new key per user, so nothing of the last one is left on screen
+          <Studio key={`studio-${user.id}`} user={user} videos={videos} moments={data.moments} busy={busy} run={run} />
+        ) : (
+          <SignInHero
+            busy={busy.has("login")}
+            onSignIn={(userId) => void changeUser(() => signInFn({ data: userId }))}
+          />
+        )}
+        <Tutorial key={`tutorial-${user?.id}`} signedInAs={user?.id} pictures={pictures} />
       </main>
 
-      <SdkTraceDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        traces={traces}
-      />
-    </div>
+      <footer className="border-t-2 border-ink px-gutter py-8 text-[16px] text-muted">
+        <p>
+          Solis, Maya, Claire and Tessa are made up. The videos are by the people named on them, who have nothing to do
+          with this app.
+        </p>
+      </footer>
+
+      <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-5 z-10 flex justify-center">
+        {problem && (
+          <p className="flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop border-error-border bg-error-surface text-error-text">
+            <span className="min-w-0 break-words">{problem}</span>
+            <button
+              type="button"
+              onClick={() => setProblem(undefined)}
+              className="min-h-11 shrink-0 px-3 underline underline-offset-4"
+            >
+              Close
+            </button>
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+type StudioProps = {
+  user: User;
+  videos: StudioVideo[];
+  /** null means nobody has searched yet. */
+  moments: Moment[] | null;
+  busy: ReadonlySet<string>;
+  run: Run;
+};
+
+function Studio({ user, videos, moments, busy, run }: StudioProps) {
+  const { q: query = "" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const searching = useRouterState({ select: (state) => state.isLoading });
+  // the box follows the url even before its search is done, so back mid-search puts the old words back
+  const typed = useRouterState({ select: (state) => (state.location.search as SearchParams).q ?? "" });
+  const [shownFor, setShownFor] = useState<string>();
+  const showAll = shownFor === query;
+  const [picked, setPicked] = useState<Clip[]>([]);
+  // a written caption belongs to its clip: take the clip away and the caption goes too
+  const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
+  const clipList = useRef<HTMLUListElement>(null);
+
+  function search(text: string) {
+    void navigate({ search: { q: text.trim() || undefined } });
+  }
+
+  function unpick(id: string) {
+    setPicked((all) => all.filter((clip) => clip.id !== id));
+    setDraft((current) => (current.clipId === id ? { text: "" } : current));
+  }
+
+  function togglePick(moment: Moment) {
+    if (picked.some(({ id }) => id === moment.id)) return unpick(moment.id);
+    const { asset_id, start_ms, end_ms } = moment;
+    return run(
+      `cut:${moment.id}`,
+      () => cutClipFn({ data: { asset_id, start_ms, end_ms } }),
+      (clip_url) =>
+        setPicked((all) => (all.some(({ id }) => id === moment.id) ? all : [...all, { ...moment, clip_url }])),
+    );
+  }
+
+  function writeCaption() {
+    const clip = picked[0];
+    if (!clip) return;
+    return run(
+      "write",
+      () => writeCaptionFn({ data: clip.asset_id }),
+      (text) => setDraft({ text, clipId: clip.id }),
+    );
+  }
+
+  function showMore() {
+    flushSync(() => setShownFor(query));
+    // the button is gone now, so carry keyboard users on to the first new clip
+    clipList.current?.children[FIRST_PAGE]?.querySelector("button")?.focus();
+  }
+
+  const shown = showAll ? moments : moments?.slice(0, FIRST_PAGE);
+  const caption = draft.clipId && !picked.some(({ id }) => id === draft.clipId) ? "" : draft.text;
+
+  return (
+    <>
+      <SearchHero user={user} query={typed} searching={searching} onSearch={search} />
+
+      {moments && shown && (
+        <section className="px-gutter" aria-labelledby="clips-title">
+          <h2 id="clips-title" className="mb-8">
+            {moments.length > 0 ? "Pick your favorites" : "No luck this time"}
+          </h2>
+          {moments.length === 0 && <p className="text-muted">None of your videos look like that. Try other words.</p>}
+          <ul ref={clipList} className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {shown.map((moment) => (
+              <ClipCard
+                key={moment.id}
+                hit={moment}
+                picked={picked.some(({ id }) => id === moment.id)}
+                cutting={busy.has(`cut:${moment.id}`)}
+                onToggle={(item) => void togglePick(item)}
+              />
+            ))}
+          </ul>
+          {moments.length > shown.length && (
+            <button type="button" onClick={showMore} className={`${quietButtonStyles} mt-6`}>
+              Show {moments.length - shown.length} more
+            </button>
+          )}
+        </section>
+      )}
+
+      {(moments || picked.length > 0) && (
+        <section className="px-gutter" aria-labelledby="send-title">
+          <h2 id="send-title" className="mb-8">
+            Send it to the team
+          </h2>
+          <SendCard
+            clips={picked}
+            caption={caption}
+            writing={busy.has("write")}
+            onCaptionChange={(text) => setDraft({ text })}
+            onWrite={() => void writeCaption()}
+            onRemove={unpick}
+          />
+        </section>
+      )}
+
+      <section className="px-gutter" aria-labelledby="library-title">
+        <h2 id="library-title" className="mb-8">
+          Your videos
+        </h2>
+        <Library videos={videos} />
+      </section>
+    </>
   );
 }
