@@ -2,13 +2,10 @@ import type { User } from "./library";
 
 /** one of the signed-in user's videos, with links that work for an hour. */
 export type StudioVideo = {
-  asset_id: string;
   title: string;
   filename: string;
   added_on: string;
   duration_ms: number;
-  /** every tag except whose it is. */
-  tags: string[];
   author: string;
   page: string;
   playback_url: string;
@@ -16,9 +13,10 @@ export type StudioVideo = {
 };
 
 export type Studio = {
-  demo: boolean;
   user: User | null;
   videos: StudioVideo[];
+  /** a picture of each user's first video, for the tutorial. */
+  pictures: Record<string, string>;
 };
 
 /** a few seconds of one video that match a search. */

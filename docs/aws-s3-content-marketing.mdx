@@ -1,10 +1,10 @@
 ---
 title: "Example: Build a content marketing app with us step by step"
-description: How you can use our SDK after connecting to your S3 bucket.
+description: Keep each user's videos apart, from upload to search.
 icon: film
 ---
 
-Your app has many users, and each one has their own videos. This page shows how to add those videos, and how to let each user search only their own.
+Your app has many users, and each one has their own videos. This page shows how a folder per user becomes a tag, and how to let each user search only their own.
 
 - **See it running:** [content-marketing-example.icelab.sh](https://content-marketing-example.icelab.sh)
 - **Read the code:** [icelab-research/content-marketing-app](https://github.com/icelab-research/content-marketing-app)
@@ -14,101 +14,93 @@ Your app has many users, and each one has their own videos. This page shows how 
 ## Before you start
 
 - [Connect your S3 bucket](/docs/data-connectors/aws-s3). Your videos stay in it: Ice Lab keeps small thumbnails, transcripts and the search index, never a copy of the video. Clips you cut are deleted a few hours after their link expires.
-- Give each user their own folder, like `creators/maya/`. Your app plays videos straight from the bucket with short-lived signed links.
-- Install `@ice-lab/media` 0.6 or newer.
+- Your app plays videos straight from the bucket with short-lived signed links.
 - Set `ICELAB_API_KEY` on your server. Never send it to the browser.
 
-## Step 1: Make a project and an index
+## Step 1: Give every user a folder
 
-The project is your app. The index holds the videos you search. You need one of each, shared by all your users.
+Save each video under its owner's folder. That's the only thing your app has to get right.
 
 ```ts
-import { IceLabMedia } from "@ice-lab/media";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
-const client = new IceLabMedia({
-  apiKey: process.env.ICELAB_API_KEY!,
-});
+// take this from your own login, on your server
+const userId = "maya";
 
-// run these once and save project.id
-const project = await client.createProject({
-  name: "Content studio",
-});
-await client.createIndex({ name: "creator-videos" });
+await new S3Client({}).send(
+  new PutObjectCommand({
+    Bucket: process.env.S3_BUCKET,
+    Key: `creators/${userId}/makeup-coral.mp4`,
+    Body: file,
+  }),
+);
 ```
 
-## Step 2: Say whose video it is
+## Step 2: Turn folders into tags
 
-Do this when a user adds a video to their folder.
+In [**Console → Organization Settings → Data connectors**](https://console.icelab.sh/settings/org?tab=connectors), open your bucket and turn on **auto sync** with:
+
+```text
+Folder:        creators/
+Path template: {user}/{filename}
+```
+
+Ice Lab then finds new videos by itself and saves each one with:
+
+```text
+tags:     ["user:maya"]
+metadata: { user: "maya", original_filename: "makeup-coral.mp4" }
+```
+
+The preview in the Console shows what each file will get before you save.
+
+You don't have to call ingest. Use [`POST /api/v1/ingest`](/docs/api/ingest) only when a video should be searchable right away, or to add tags the folders don't hold:
 
 ```ts
-const { task_id } = await client.ingest({
+await client.ingest({
   source: "s3",
   bucket_key: "creators/maya/makeup-coral.mp4",
   storage_mode: "external_readonly",
-  project_id: project.id,
-  index: "creator-videos",
-  asset_id: "maya-makeup-coral",
-  tags: ["user:maya", "month:2026-12", "makeup"],
-  metadata: {
-    user_id: "maya",
-    user_name: "Maya",
-    filename: "makeup-coral.mp4",
-    added_on: "2026-12-08",
-  },
+  tags: ["user:maya"],
+  metadata: { user: "maya", original_filename: "makeup-coral.mp4" },
 });
-
-// longer videos take longer, so give it time
-const task = await client.pollTask(task_id, { timeoutMs: 30 * 60_000 });
-if (task.status === "failed") throw new Error(task.error);
 ```
 
-| Field | What it's for |
-|---|---|
-| `tags` | What you filter by when you search: the user, the month if you want to search by date, and any the user picked. |
-| `metadata` | What you get back later: the user's name, the file name, the date. |
-| `asset_id` | Your own ID for the video. Start it with the user, so two people can both have an `intro.mp4`. |
-
-Search has no date filter, so a month tag does that job. Each video can have 32 tags of up to 64 characters. Pick them when you add the video: they can't be changed afterwards yet.
-
-<Warning>
-Text in `metadata` can match a tag too. If someone names a file `user:claire`, it can show up in Claire's search. Don't accept names or file names that start with `user:`.
-</Warning>
+<Note tone="info">
+Auto sync with path templates is rolling out. Until your account has it, **Scan bucket** finds the videos but doesn't tag them, so add the tag with ingest as above.
+</Note>
 
 ## Step 3: Search only their videos
 
 A video has to match every tag, so Maya never sees anyone else's. Set the user from your own login, on your server. If the browser could choose it, people could search each other's videos.
 
 ```ts
-// take this from your own login, on your server
+import { IceLabMedia } from "@ice-lab/media";
+
+const client = new IceLabMedia({ apiKey: process.env.ICELAB_API_KEY! });
+
+// again from your own login, never from the browser
 const userId = "maya";
 
 const { results } = await client.search({
   query: "a close-up",
-  project_id: project.id,
-  index: "creator-videos",
   tags: [`user:${userId}`],
 });
 ```
 
-To narrow it down, add more tags. This finds Maya's makeup videos from December:
+## Step 4: Show whose video it is
 
-```ts
-tags: [`user:${userId}`, "month:2026-12", "makeup"],
-```
-
-## Step 4: Show the name, file and date
-
-Look up each result to get back the metadata you saved in step 2.
+Look up each result to get back the folder and file name Ice Lab saved in step 2.
 
 ```ts
 for (const hit of results) {
   const { metadata } = await client.getAsset(hit.asset_id!);
-  console.log(metadata?.user_name, metadata?.filename, metadata?.added_on);
-  // "Maya" "makeup-coral.mp4" "2026-12-08"
+  console.log(metadata?.user, metadata?.original_filename);
+  // "maya" "makeup-coral.mp4"
 }
 ```
 
-`getAsset` returns any video in your account, so only give it IDs that came from that user's search.
+`getAsset` returns any video in your account. Before you cut a clip or write a caption, check that `metadata.user` is the signed-in user, as this app does.
 
 ## Related
 

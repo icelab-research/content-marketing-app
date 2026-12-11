@@ -1,4 +1,4 @@
-// walks the whole demo in a real browser and saves the screenshots the readme
+// walks the whole app in a real browser and saves the screenshots the readme
 // and docs page use. needs the dev server: APP_URL=http://localhost:3000
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -49,71 +49,58 @@ await page.waitForFunction(() => [...document.querySelectorAll("video[controls]"
 await shoot(page, "02-search.png");
 await shoot(library, "03-library.png");
 
-// find: something that isn't there, then something that is
+// every search goes to ice lab, so this needs the videos indexed and tagged user:<folder>.
+// the search lives in the url: a link opens it, and the back button goes back to it
+await page.goto(`${BASE_URL}/?q=${encodeURIComponent("the finished hair")}`, { waitUntil: "networkidle" });
 const search = page.getByRole("searchbox");
-await search.fill("grumpy elephant");
-await button("Find clips").click();
-await page.getByRole("heading", { name: "No luck this time" }).waitFor();
-await search.fill("opening the parcel");
-await button("Find clips").click();
-await page.getByRole("heading", { name: "No luck this time" }).waitFor(); // that one is claire's
-await page.locator('[aria-label="Ideas to try"] button[aria-disabled="false"]').first().waitFor();
-await button("the finished hair").focus();
-await page.keyboard.press("Enter");
-// the idea keeps keyboard focus while the search runs
-assert.equal(await page.evaluate(() => document.activeElement.textContent), "the finished hair");
+assert.equal(await search.inputValue(), "the finished hair");
 const clips = section("Pick your favorites");
-await clips.getByRole("heading", { name: "The finished hair" }).waitFor();
-
-// play stays inside the matched seconds
-await button("Play The finished hair").click();
-await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => !v.paused && v.currentTime >= 504), null, {
-  timeout: 60_000,
-});
-await button("Pause The finished hair").click();
-
-// a tag narrows the clips and the library, show more hands focus to the first new clip
-await search.fill("close-up");
-await button("Find clips").click();
-await button(/^Show \d+ more$/).press("Enter");
-assert.match(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), /^Play /);
-await page.getByLabel("Which videos").selectOption("hair");
-await page.waitForFunction(() => document.querySelectorAll("video[controls]").length === 1);
-await clips.getByText("Everyday coral makeup").first().waitFor({ state: "detached" });
-await page.getByLabel("Which videos").selectOption("month:2026-11");
-await library.getByRole("heading", { name: "The lavender farm" }).waitFor();
-await page.getByLabel("Which videos").selectOption("");
-
-// pick, write, copy
+await button(/^Use this clip:/).first().waitFor({ timeout: 60_000 });
 await search.fill("applying makeup");
 await button("Find clips").click();
-await button(/^Use this clip: Putting on eyeshadow/).click();
-await button(/^Use this clip: Dabbing on lip tint/).click();
+await page.waitForURL(/q=applying\+makeup|q=applying%20makeup/);
+await page.goBack();
+await page.waitForURL(/q=the\+finished\+hair|q=the%20finished%20hair/);
+await page.waitForFunction(() => document.querySelector('input[type="search"]').value === "the finished hair");
+
+// the ideas keep keyboard focus while the search runs
+await page.locator('[aria-label="Ideas to try"] button[aria-disabled="false"]').first().waitFor();
+await button("putting on eyeshadow").focus();
+await page.keyboard.press("Enter");
+assert.equal(await page.evaluate(() => document.activeElement.textContent), "putting on eyeshadow");
+await page.waitForURL(/q=putting/);
+await button(/^Use this clip:/).nth(1).waitFor({ timeout: 60_000 });
+// maya only ever gets her own videos back
+const mine = ["Everyday coral makeup", "Installing a wig", "The lavender farm"];
+for (const heading of await clips.locator("h3").allTextContents()) assert(mine.includes(heading), `${heading} isn't maya's`);
+
+// pick two, write, copy. each clip is a real cut from ice lab
+let cutRequest;
+page.on("request", (request) => {
+  if (request.method() === "POST" && request.postData()?.includes("start_ms")) cutRequest ??= request;
+});
+await button(/^Use this clip:/).first().click();
+await button(/^Added:/).first().waitFor({ timeout: 60_000 });
+await button(/^Use this clip:/).first().click();
 const send = section("Send it to the team");
-await send.getByText("2 clips").waitFor();
+await send.getByText("2 clips").waitFor({ timeout: 60_000 });
 await button("Write it for me").click();
-await page.waitForFunction(() => document.querySelector("#caption").value.length > 20);
+await page.waitForFunction(() => document.querySelector("#caption").value.length > 20, null, { timeout: 60_000 });
 await shoot(send, "04-send.png");
 await button("Copy message").click();
-const copied = await page.evaluate(() => navigator.clipboard.readText());
-assert.match(copied, /1\. Putting on eyeshadow \(3:16 to 3:26\)\nhttps:/);
+assert.match(await page.evaluate(() => navigator.clipboard.readText()), /1\. .+ \(\d+:\d\d to \d+:\d\d\)\nhttps:/);
 
 // a written caption leaves with its clip
-await button(/^Remove Putting on eyeshadow/).click();
+await send.getByRole("button", { name: /^Remove / }).first().click();
 await send.getByText("1 clip", { exact: true }).waitFor();
 assert.equal(await page.getByLabel("Caption").inputValue(), "");
 
 // claire can't cut maya's video, even by asking the server directly with maya's request
-let cutRequest;
-page.on("request", (request) => {
-  if (request.method() === "POST" && request.postData()?.includes("start_ms")) cutRequest = request;
-});
-await button(/^Use this clip: Putting on eyeshadow/).click();
-await send.getByText("2 clips").waitFor();
 await button("Sign out").click();
 await button(/^I'm Claire/).click();
 await library.getByRole("heading", { name: "Yarn unboxing" }).waitFor();
 assert.equal(await page.getByText("Everyday coral makeup").count(), 0);
+assert.equal(new URL(page.url()).search, "", "the last person's search went with them");
 const { "content-length": _length, cookie: _cookie, ...headers } = await cutRequest.allHeaders();
 const asClaire = await context.request.post(cutRequest.url(), { headers, data: cutRequest.postData() });
 const refusal = await asClaire.text();
@@ -126,7 +113,7 @@ await tutorial.getByText("Claire can find it").waitFor();
 assert.equal(await tutorial.getByText("Hidden from Claire").count(), 2);
 await button("Copy step 2").click();
 const step = await page.evaluate(() => navigator.clipboard.readText());
-assert.match(step, /tags: \["user:claire", "month:2026-12", "unboxing"\]/);
+assert.match(step, /tags: +\["user:claire"\]/);
 assert.doesNotMatch(step, /maya/i);
 // "Copied" goes away when the code changes
 await tutorial.getByRole("radio", { name: "Tessa" }).check({ force: true });

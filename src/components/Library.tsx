@@ -1,4 +1,4 @@
-import { formatDay, formatTag, timecode } from "../lib/format";
+import { formatDay, timecode } from "../lib/format";
 import type { StudioVideo } from "../shared/types";
 import { cardStyles } from "./styles";
 
@@ -7,7 +7,7 @@ export function Library({ videos }: { videos: StudioVideo[] }) {
   return (
     <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
       {videos.map((video) => (
-        <li key={video.asset_id} className={`${cardStyles} flex flex-col`}>
+        <li key={video.filename} className={`${cardStyles} flex flex-col`}>
           <video
             src={video.playback_url}
             poster={video.thumbnail_url}
@@ -27,14 +27,7 @@ export function Library({ videos }: { videos: StudioVideo[] }) {
                 {timecode(video.duration_ms)} long, added {formatDay(video.added_on)}
               </span>
             </p>
-            <ul className="mb-5 mt-4 flex flex-1 flex-wrap content-start gap-2" aria-label="Tags">
-              {video.tags.map((tag) => (
-                <li key={tag} className="rounded-full bg-canvas-deep px-3 py-0.5 text-[16px]">
-                  {formatTag(tag)}
-                </li>
-              ))}
-            </ul>
-            <p className="text-[14px] text-muted">
+            <p className="mt-auto pt-5 text-[14px] text-muted">
               Video by{" "}
               <a href={video.page} className="underline underline-offset-4">
                 {video.author}

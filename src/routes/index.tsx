@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter, useRouterState } from "@tanstack/react-router";
 import { Code } from "lucide-react";
 import { BucketMark } from "../components/BucketBuddy";
 import { ClipCard } from "../components/ClipCard";
@@ -16,8 +16,23 @@ import type { Clip, Moment, StudioVideo } from "../shared/types";
 const REPO_URL = "https://github.com/icelab-research/content-marketing-app";
 const FIRST_PAGE = 3;
 
+type SearchParams = { q?: string };
+
 export const Route = createFileRoute("/")({
-  loader: () => getStudioFn(),
+  validateSearch: ({ q }: Record<string, unknown>): SearchParams => ({
+    q: typeof q === "string" && q.trim() ? q.trim() : undefined,
+  }),
+  loaderDeps: ({ search }) => search,
+  // the search runs here, so a shared link or the back button shows the same clips
+  loader: async ({ deps: { q } }) => {
+    const studio = await getStudioFn();
+    if (!studio.user || !q) return { ...studio, moments: null };
+    try {
+      return { ...studio, moments: await searchFn({ data: q }) };
+    } catch (error) {
+      return { ...studio, moments: null, problem: error instanceof Error ? error.message : "Search didn't work." };
+    }
+  },
   component: HomePage,
 });
 
@@ -25,10 +40,14 @@ export const Route = createFileRoute("/")({
 type Run = <T>(name: string, call: () => Promise<T>, onDone: (result: T) => void) => Promise<void>;
 
 function HomePage() {
-  const { demo, user, videos } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  const { user, videos, pictures } = data;
   const router = useRouter();
+  const navigate = Route.useNavigate();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<string>();
+  const searchProblem = "problem" in data ? data.problem : undefined;
+  useEffect(() => setProblem(searchProblem), [searchProblem]);
 
   const run: Run = async (name, call, onDone) => {
     setBusy((all) => new Set(all).add(name));
@@ -43,7 +62,10 @@ function HomePage() {
   };
 
   function changeUser(change: () => Promise<unknown>) {
-    return run("login", () => change().then(() => router.invalidate()), () => window.scrollTo({ top: 0 }));
+    // the last person's search goes with them
+    return run("login", () => change().then(() => navigate({ search: {} })).then(() => router.invalidate()), () =>
+      window.scrollTo({ top: 0 }),
+    );
   }
 
   return (
@@ -76,21 +98,20 @@ function HomePage() {
       <main className="grid grid-cols-1 gap-[clamp(56px,7vw,96px)] pb-[clamp(56px,7vw,96px)]">
         {user ? (
           // a new key per user, so nothing of the last one is left on screen
-          <Studio key={`studio-${user.id}`} user={user} videos={videos} busy={busy} run={run} />
+          <Studio key={`studio-${user.id}`} user={user} videos={videos} moments={data.moments} busy={busy} run={run} />
         ) : (
           <SignInHero
             busy={busy.has("login")}
             onSignIn={(userId) => void changeUser(() => signInFn({ data: userId }))}
           />
         )}
-        <Tutorial key={`tutorial-${user?.id}`} signedInAs={user?.id} />
+        <Tutorial key={`tutorial-${user?.id}`} signedInAs={user?.id} pictures={pictures} />
       </main>
 
       <footer className="border-t-2 border-ink px-gutter py-8 text-[16px] text-muted">
         <p>
-          {demo
-            ? "Solis, Maya, Claire and Tessa are made up. The videos are by the people named on them, who have nothing to do with this app."
-            : "Built with Ice Lab."}
+          Solis, Maya, Claire and Tessa are made up. The videos are by the people named on them, who have nothing to do
+          with this app.
         </p>
       </footer>
 
@@ -112,35 +133,30 @@ function HomePage() {
   );
 }
 
-type StudioProps = { user: User; videos: StudioVideo[]; busy: ReadonlySet<string>; run: Run };
+type StudioProps = {
+  user: User;
+  videos: StudioVideo[];
+  /** null means nobody has searched yet. */
+  moments: Moment[] | null;
+  busy: ReadonlySet<string>;
+  run: Run;
+};
 
-function Studio({ user, videos, busy, run }: StudioProps) {
-  const [query, setQuery] = useState("");
-  const [tag, setTag] = useState("");
-  // null means nobody has searched yet
-  const [moments, setMoments] = useState<Moment[] | null>(null);
-  const [showAll, setShowAll] = useState(false);
+function Studio({ user, videos, moments, busy, run }: StudioProps) {
+  const { q: query = "" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const searching = useRouterState({ select: (state) => state.isLoading });
+  // the box follows the url even before its search is done, so back mid-search puts the old words back
+  const typed = useRouterState({ select: (state) => (state.location.search as SearchParams).q ?? "" });
+  const [shownFor, setShownFor] = useState<string>();
+  const showAll = shownFor === query;
   const [picked, setPicked] = useState<Clip[]>([]);
   // a written caption belongs to its clip: take the clip away and the caption goes too
   const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
   const clipList = useRef<HTMLUListElement>(null);
 
-  function search(text: string, withTag = tag) {
-    if (!text.trim()) return;
-    setQuery(text);
-    return run(
-      "search",
-      () => searchFn({ data: { query: text.trim(), tag: withTag } }),
-      (found) => {
-        setMoments(found);
-        setShowAll(false);
-      },
-    );
-  }
-
-  function changeTag(next: string) {
-    setTag(next);
-    if (moments) void search(query, next);
+  function search(text: string) {
+    void navigate({ search: { q: text.trim() || undefined } });
   }
 
   function unpick(id: string) {
@@ -170,28 +186,17 @@ function Studio({ user, videos, busy, run }: StudioProps) {
   }
 
   function showMore() {
-    flushSync(() => setShowAll(true));
+    flushSync(() => setShownFor(query));
     // the button is gone now, so carry keyboard users on to the first new clip
     clipList.current?.children[FIRST_PAGE]?.querySelector("button")?.focus();
   }
 
-  const tags = [...new Set(videos.flatMap((video) => video.tags))].sort();
-  const shownVideos = videos.filter((video) => !tag || video.tags.includes(tag));
   const shown = showAll ? moments : moments?.slice(0, FIRST_PAGE);
   const caption = draft.clipId && !picked.some(({ id }) => id === draft.clipId) ? "" : draft.text;
 
   return (
     <>
-      <SearchHero
-        user={user}
-        query={query}
-        tag={tag}
-        tags={tags}
-        searching={busy.has("search")}
-        onQueryChange={setQuery}
-        onTagChange={changeTag}
-        onSearch={(text) => void search(text)}
-      />
+      <SearchHero user={user} query={typed} searching={searching} onSearch={search} />
 
       {moments && shown && (
         <section className="px-gutter" aria-labelledby="clips-title">
@@ -238,7 +243,7 @@ function Studio({ user, videos, busy, run }: StudioProps) {
         <h2 id="library-title" className="mb-8">
           Your videos
         </h2>
-        <Library videos={shownVideos} />
+        <Library videos={videos} />
       </section>
     </>
   );

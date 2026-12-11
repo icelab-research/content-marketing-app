@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { Search } from "lucide-react";
-import { formatTag } from "../lib/format";
 import { USERS, type User } from "../shared/library";
 import { BucketBuddy } from "./BucketBuddy";
 import { buttonStyles } from "./styles";
@@ -58,15 +57,12 @@ export function SignInHero({ busy, onSignIn }: SignInHeroProps) {
 type SearchHeroProps = {
   user: User;
   query: string;
-  tag: string;
-  tags: string[];
   searching: boolean;
-  onQueryChange: (query: string) => void;
-  onTagChange: (tag: string) => void;
   onSearch: (query: string) => void;
 };
 
-export function SearchHero({ user, query, tag, tags, searching, onQueryChange, onTagChange, onSearch }: SearchHeroProps) {
+/** what's in the search box lives in the url, so a search can be shared or gone back to. */
+export function SearchHero({ user, query, searching, onSearch }: SearchHeroProps) {
   return (
     <Hero
       badge={`Hi ${user.name}`}
@@ -78,31 +74,21 @@ export function SearchHero({ user, query, tag, tags, searching, onQueryChange, o
         className="flex max-w-[720px] flex-col gap-3 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
-          onSearch(query);
+          const form = new FormData(event.currentTarget);
+          onSearch(String(form.get("q")));
         }}
       >
         <input
+          // a new search in the url (back button, a link) puts its words back in the box
+          key={query}
+          name="q"
           type="search"
           aria-label="Describe the shot you need"
           placeholder={user.ideas[0]}
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          defaultValue={query}
           className="flex-1 rounded-full! px-5!"
         />
-        <select
-          aria-label="Which videos"
-          value={tag}
-          onChange={(event) => onTagChange(event.target.value)}
-          className="rounded-full! px-5! sm:w-auto! sm:shrink-0"
-        >
-          <option value="">All my videos</option>
-          {tags.map((item) => (
-            <option key={item} value={item}>
-              {formatTag(item)}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={searching || !query.trim()} className={`${buttonStyles} shrink-0`}>
+        <button type="submit" disabled={searching} className={`${buttonStyles} shrink-0`}>
           <Search size={18} strokeWidth={2.75} aria-hidden="true" />
           {searching ? "Looking" : "Find clips"}
         </button>

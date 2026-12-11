@@ -13,8 +13,3 @@ export function formatDay(date: string): string {
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-/** "month:2026-12" to "December 2026". other tags stay as they are. */
-export function formatTag(tag: string): string {
-  if (!tag.startsWith("month:")) return tag;
-  return new Date(tag.slice(6)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-}

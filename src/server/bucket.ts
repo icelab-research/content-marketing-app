@@ -9,20 +9,15 @@ const LINK_SECONDS = 60 * 60;
  */
 export async function videoLinks(video: Video) {
   const key = bucketKey(video);
-  const [playback_url, thumbnail_url] = await Promise.all([
-    signedLink(key),
-    signedLink(key.replace(/\.mp4$/, ".jpg")),
-  ]);
-  return {
-    // no bucket set up: play the original from wikimedia commons instead
-    playback_url: playback_url ?? video.page.replace("/File:", "/Special:FilePath/"),
-    thumbnail_url: thumbnail_url ?? video.frame,
-  };
+  const [playback_url, thumbnail_url] = await Promise.all([signedLink(key), signedLink(key.replace(/\.mp4$/, ".jpg"))]);
+  return { playback_url, thumbnail_url };
 }
 
-async function signedLink(key: string): Promise<string | null> {
+async function signedLink(key: string): Promise<string> {
   const { S3_BUCKET, S3_REGION = "us-east-1", S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = process.env;
-  if (!S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) return null;
+  if (!S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) {
+    throw new Error("Set S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY. .env.example says how.");
+  }
   const aws = new AwsClient({
     accessKeyId: S3_ACCESS_KEY_ID,
     secretAccessKey: S3_SECRET_ACCESS_KEY,
