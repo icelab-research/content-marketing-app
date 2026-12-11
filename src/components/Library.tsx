@@ -14,7 +14,8 @@ export function Library({ videos }: { videos: StudioVideo[] }) {
             aria-label={video.title}
             controls
             playsInline
-            preload="none"
+            // just the header, so the player can show how long it is. the bucket's mp4s keep it at the front
+            preload="metadata"
             className="aspect-video w-full rounded-t-[12px] border-b-2 border-ink bg-ink object-cover"
           />
           <div className="flex flex-1 flex-col p-5">

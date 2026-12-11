@@ -44,6 +44,8 @@ await button(/^I'm Maya/).click();
 const library = section("Your videos");
 await library.getByRole("heading", { name: "Everyday coral makeup" }).waitFor();
 assert.equal(await library.locator("video").count(), 3);
+// the player knows each video's length before anyone presses play
+await page.waitForFunction(() => [...document.querySelectorAll("video[controls]")].every((v) => v.duration > 60));
 await shoot(page, "02-search.png");
 await shoot(library, "03-library.png");
 
