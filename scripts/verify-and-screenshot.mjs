@@ -84,6 +84,9 @@ await button("Copy step 2").click();
 const step = await page.evaluate(() => navigator.clipboard.readText());
 assert.match(step, /tags: \["user:claire", "month:2026-12"\]/);
 assert.doesNotMatch(step, /maya/i);
+// "Copied" goes away when the code changes
+await tutorial.getByRole("radio", { name: "Tessa" }).check({ force: true });
+await button("Copy step 2").waitFor({ timeout: 1000 });
 await shoot(tutorial, "04-step-by-step.png");
 
 assert.match(await page.getByRole("link", { name: "See the code" }).getAttribute("href"), /^https:\/\/github\.com\//);

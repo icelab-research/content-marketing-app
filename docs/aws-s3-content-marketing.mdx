@@ -55,7 +55,8 @@ const { task_id } = await client.ingest({
 });
 
 // longer videos take longer, so give it time
-await client.pollTask(task_id, { timeoutMs: 30 * 60_000 });
+const task = await client.pollTask(task_id, { timeoutMs: 30 * 60_000 });
+if (task.status === "failed") throw new Error(task.error);
 ```
 
 | Field | What it's for |
@@ -99,10 +100,8 @@ Look up each result to get back the metadata you saved in step 2.
 ```ts
 for (const hit of results) {
   const { metadata } = await client.getAsset(hit.asset_id!);
-
-  metadata?.user_name; // "Maya"
-  metadata?.filename;  // "moisturizer-demo.mp4"
-  metadata?.filmed_on; // "2026-12-08"
+  console.log(metadata?.user_name, metadata?.filename, metadata?.filmed_on);
+  // "Maya" "moisturizer-demo.mp4" "2026-12-08"
 }
 ```
 

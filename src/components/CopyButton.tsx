@@ -13,6 +13,9 @@ export function CopyButton({ text, label, className = buttonStyles }: CopyButton
     return () => clearTimeout(timer);
   }, [status]);
 
+  // "Copied" is only true for the text that was copied
+  useEffect(() => setStatus("idle"), [text]);
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);

@@ -44,7 +44,8 @@ export const addVideoCode = ({ id, name, filename, date }: Person) => `const { t
 });
 
 // longer videos take longer, so give it time
-await client.pollTask(task_id, { timeoutMs: 30 * 60_000 });`;
+const task = await client.pollTask(task_id, { timeoutMs: 30 * 60_000 });
+if (task.status === "failed") throw new Error(task.error);`;
 
 export const searchCode = ({ id }: Person) => `// take this from your own login, on your server
 const userId = "${id}";
@@ -58,8 +59,6 @@ const { results } = await client.search({
 
 export const showOwnerCode = ({ name, filename, date }: Person) => `for (const hit of results) {
   const { metadata } = await client.getAsset(hit.asset_id!);
-
-  metadata?.user_name; // "${name}"
-  metadata?.filename;  // "${filename}"
-  metadata?.filmed_on; // "${date}"
+  console.log(metadata?.user_name, metadata?.filename, metadata?.filmed_on);
+  // "${name}" "${filename}" "${date}"
 }`;
