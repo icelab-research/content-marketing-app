@@ -1,7 +1,5 @@
 export type RuntimeMode = "demo" | "live";
 
-export type S3IngestStatus = "unindexed" | "pending" | "indexing" | "ready" | "failed";
-
 export type StorageConnectionView = {
   provider: string;
   bucket: string;
@@ -15,20 +13,12 @@ export type StorageConnectionView = {
 export type S3ShootAsset = {
   asset_id: string;
   bucket_key: string;
-  filename: string;
   title: string;
   creator: string;
-  shoot_label: string;
   duration_ms: number;
-  size_bytes: number;
-  aspect: "16:9" | "9:16";
-  status: S3IngestStatus;
-  storage_mode: "external_readonly" | "managed";
   tags: string[];
   thumbnail_url: string;
   playback_url: string;
-  indexed_at?: string;
-  task_id?: string;
 };
 
 export type MomentProvenance =
@@ -92,45 +82,8 @@ export type ExportedClip = {
   is_demo_cut?: boolean;
 };
 
-export type UgcMonitor = {
-  id: string;
-  slug: string;
-  text: string;
-  index: string;
-  threshold: number;
-  enabled: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-export type UgcMonitorEvent = {
-  id: string;
-  monitor_id: string;
-  monitor_slug: string;
-  asset_id: string;
-  title: string;
-  creator: string;
-  bucket_key: string;
-  matched: boolean;
-  score: number;
-  start_ms: number;
-  end_ms: number;
-  match_type: "visual" | "transcript";
-  thumbnail_url: string;
-  playback_url: string;
-  transcript_snippet: string;
-  webhook_sent: boolean;
-  created_at: string;
-};
-
 export type WorkspaceBootstrap = {
-  live_configured: boolean;
   default_mode: RuntimeMode;
   index_name: string;
-  base_url: string;
-  connection: StorageConnectionView | null;
-  assets: S3ShootAsset[];
-  monitors: UgcMonitor[];
-  monitor_events: UgcMonitorEvent[];
   warning?: string;
 };

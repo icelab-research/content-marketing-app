@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { buttonStyles } from "./styles";
 
-type CopyButtonProps = { text: string; label: string };
+type CopyButtonProps = { text: string; label: string; className?: string };
 
-export function CopyButton({ text, label }: CopyButtonProps) {
+export function CopyButton({ text, label, className = buttonStyles }: CopyButtonProps) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
@@ -24,7 +24,7 @@ export function CopyButton({ text, label }: CopyButtonProps) {
 
   const Icon = status === "copied" ? Check : Copy;
   return (
-    <button type="button" onClick={copy} className={buttonStyles}>
+    <button type="button" onClick={copy} className={className}>
       <Icon size={18} strokeWidth={2.75} aria-hidden="true" />
       <span aria-live="polite">
         {status === "copied" ? "Copied" : status === "failed" ? "Couldn't copy" : label}

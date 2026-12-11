@@ -1,22 +1,6 @@
-import type {
-  AskVideoResult,
-  MomentHit,
-  S3ShootAsset,
-  StorageConnectionView,
-  UgcMonitor,
-  UgcMonitorEvent,
-} from "../shared/types";
+import type { AskVideoResult, MomentHit, S3ShootAsset } from "../shared/types";
 
 export const DEMO_INDEX = "ugc-q4-launch";
-
-export const DEMO_CONNECTION: StorageConnectionView = {
-  provider: "s3",
-  bucket: "solis-raw-shoots",
-  prefix: "ugc/2026-q4",
-  region: "us-east-1",
-  storage_mode: "external_readonly",
-  verified_at: "2026-12-10T16:40:00Z",
-};
 
 export const CAMPAIGN_BRIEF_PRESETS = [
   { id: "unboxing", label: "Opening the box", query: "unboxing reaction and product close-up" },
@@ -33,83 +17,49 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
   {
     asset_id: "maya-moisturizer-demo",
     bucket_key: "ugc/2026-q4/maya-moisturizer-phone-demo.mp4",
-    filename: "maya-moisturizer-phone-demo.mp4",
     title: "Moisturizer test",
     creator: "Maya",
-    shoot_label: "Creator UGC · Batch 14",
     duration_ms: 9092,
-    size_bytes: 2804389,
-    aspect: "16:9",
-    status: "ready",
-    storage_mode: "external_readonly",
     tags: ["ugc", "product-demo", "skincare", "hook"],
     thumbnail_url: "https://assets.mixkit.co/videos/50417/50417-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/50417/50417-720.mp4",
-    indexed_at: "2026-12-10T17:02:11Z",
   },
   {
     asset_id: "unboxing-reaction-01",
     bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
-    filename: "couple-package-unboxing-reaction.mp4",
     title: "The first open",
     creator: "Tessa and Leo",
-    shoot_label: "Creator UGC · Batch 14",
     duration_ms: 13346,
-    size_bytes: 4652051,
-    aspect: "16:9",
-    status: "ready",
-    storage_mode: "external_readonly",
     tags: ["ugc", "unboxing", "reaction", "hook"],
     thumbnail_url: "https://assets.mixkit.co/videos/42122/42122-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/42122/42122-720.mp4",
-    indexed_at: "2026-12-10T17:08:44Z",
   },
   {
     asset_id: "claire-morning-cream",
     bucket_key: "ugc/2026-q4/claire-morning-cream-application.mp4",
-    filename: "claire-morning-cream-application.mp4",
     title: "Morning cream",
     creator: "Claire",
-    shoot_label: "Creator UGC · Batch 13",
     duration_ms: 24520,
-    size_bytes: 7669909,
-    aspect: "16:9",
-    status: "ready",
-    storage_mode: "external_readonly",
     tags: ["ugc", "application", "texture", "morning-routine"],
     thumbnail_url: "https://assets.mixkit.co/videos/33201/33201-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/33201/33201-720.mp4",
-    indexed_at: "2026-12-10T16:54:09Z",
   },
   {
     asset_id: "studio-flatlay-kit",
     bucket_key: "ugc/2026-q4/studio-flatlay-launch-kit.mp4",
-    filename: "studio-flatlay-launch-kit.mp4",
     title: "The whole kit",
     creator: "Solis studio",
-    shoot_label: "Studio Shoot · Packshots",
     duration_ms: 11011,
-    size_bytes: 3840627,
-    aspect: "16:9",
-    status: "ready",
-    storage_mode: "external_readonly",
     tags: ["studio", "product-closeup", "flat-lay", "b-roll"],
     thumbnail_url: "https://assets.mixkit.co/videos/40549/40549-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/40549/40549-720.mp4",
-    indexed_at: "2026-12-10T16:48:20Z",
   },
   {
     asset_id: "nina-mirror-hook",
     bucket_key: "ugc/2026-q4/nina-mirror-pain-point-hook.mp4",
-    filename: "nina-mirror-pain-point-hook.mp4",
     title: "Mirror check",
     creator: "Nina",
-    shoot_label: "Creator UGC · Batch 15 (new in S3)",
     duration_ms: 38538,
-    size_bytes: 11971928,
-    aspect: "16:9",
-    status: "unindexed",
-    storage_mode: "external_readonly",
     tags: ["ugc", "pain-point", "mirror", "before-after"],
     thumbnail_url: "https://assets.mixkit.co/videos/33462/33462-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/33462/33462-720.mp4",
@@ -117,38 +67,14 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
   {
     asset_id: "studio-kit-brushes",
     bucket_key: "ugc/2026-q4/studio-kit-unboxing-tabletop.mp4",
-    filename: "studio-kit-unboxing-tabletop.mp4",
     title: "Brushes, up close",
     creator: "Solis studio",
-    shoot_label: "Studio Shoot · Packshots (new in S3)",
     duration_ms: 7007,
-    size_bytes: 2313201,
-    aspect: "16:9",
-    status: "unindexed",
-    storage_mode: "external_readonly",
     tags: ["studio", "unboxing", "tabletop", "b-roll"],
     thumbnail_url: "https://assets.mixkit.co/videos/39910/39910-thumb-720-4.jpg",
     playback_url: "https://assets.mixkit.co/videos/39910/39910-720.mp4",
   },
 ];
-
-export const INCOMING_DEMO_ASSET: S3ShootAsset = {
-  asset_id: "devon-creator-reel",
-  bucket_key: "ugc/2026-q4/devon-vertical-creator-review.mp4",
-  filename: "devon-vertical-creator-review.mp4",
-  title: "Three weeks in",
-  creator: "Devon",
-  shoot_label: "Creator UGC · Fresh S3 Drop",
-  duration_ms: 20020,
-  size_bytes: 7040640,
-  aspect: "9:16",
-  status: "ready",
-  storage_mode: "external_readonly",
-  tags: ["ugc", "vertical-9x16", "testimonial", "hook"],
-  thumbnail_url: "https://assets.mixkit.co/videos/41289/41289-thumb-720-0.jpg",
-  playback_url: "https://assets.mixkit.co/videos/41289/41289-720.mp4",
-  indexed_at: new Date().toISOString(),
-};
 
 type DemoMomentFixture = {
   asset_id: string;
@@ -234,100 +160,14 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     keywords: ["unboxing", "tabletop", "kit", "brush", "brushes", "close-up", "closeup", "studio", "setup", "accessories"],
     base_score: 0.85,
   },
-  {
-    asset_id: "devon-creator-reel",
-    start_ms: 2000,
-    end_ms: 11500,
-    match_type: "transcript",
-    visual_note: "Vertical 9:16 creator speaking directly to lens in home studio with energetic hand gesture.",
-    transcript_snippet: "Three weeks in and this is the only bottle still sitting on my sink, link is in the pin.",
-    keywords: ["review", "vertical", "creator", "testimonial", "tiktok", "reels", "cta", "hook", "discount", "studio"],
-    base_score: 0.86,
-  },
-];
-
-export const INITIAL_DEMO_MONITORS: UgcMonitor[] = [
-  {
-    id: "mon-unboxing-hook",
-    slug: "unboxing-reaction-hook",
-    text: "Someone opening the box",
-    index: DEMO_INDEX,
-    threshold: 0.72,
-    enabled: true,
-    created_at: "2026-12-08T09:15:00Z",
-    updated_at: "2026-12-10T14:20:00Z",
-  },
-  {
-    id: "mon-texture-daylight",
-    slug: "skincare-texture-daylight",
-    text: "Cream going on in daylight",
-    index: DEMO_INDEX,
-    threshold: 0.7,
-    enabled: true,
-    created_at: "2026-12-09T11:30:00Z",
-    updated_at: "2026-12-10T16:05:00Z",
-  },
-  {
-    id: "mon-creator-cta",
-    slug: "creator-testimonial-cta",
-    text: "A creator recommending us",
-    index: DEMO_INDEX,
-    threshold: 0.68,
-    enabled: true,
-    created_at: "2026-12-10T08:00:00Z",
-    updated_at: "2026-12-10T08:00:00Z",
-  },
-];
-
-export const INITIAL_DEMO_EVENTS: UgcMonitorEvent[] = [
-  {
-    id: "evt-01",
-    monitor_id: "mon-unboxing-hook",
-    monitor_slug: "unboxing-reaction-hook",
-    asset_id: "unboxing-reaction-01",
-    title: "The first open",
-    creator: "Tessa and Leo",
-    bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
-    matched: true,
-    score: 0.92,
-    start_ms: 1500,
-    end_ms: 8500,
-    match_type: "visual",
-    thumbnail_url: "https://assets.mixkit.co/videos/42122/42122-thumb-720-0.jpg",
-    playback_url: "https://assets.mixkit.co/videos/42122/42122-720.mp4",
-    transcript_snippet: "Okay wait, I didn't expect it to feel this heavy.",
-    webhook_sent: true,
-    created_at: "2026-12-10T17:09:02Z",
-  },
-  {
-    id: "evt-02",
-    monitor_id: "mon-texture-daylight",
-    monitor_slug: "skincare-texture-daylight",
-    asset_id: "claire-morning-cream",
-    title: "Morning cream",
-    creator: "Claire",
-    bucket_key: "ugc/2026-q4/claire-morning-cream-application.mp4",
-    matched: true,
-    score: 0.89,
-    start_ms: 4000,
-    end_ms: 13500,
-    match_type: "visual",
-    thumbnail_url: "https://assets.mixkit.co/videos/33201/33201-thumb-720-0.jpg",
-    playback_url: "https://assets.mixkit.co/videos/33201/33201-720.mp4",
-    transcript_snippet: "Day seven of testing the Solis barrier cream every morning, my dry patches are completely gone.",
-    webhook_sent: true,
-    created_at: "2026-12-10T16:54:38Z",
-  },
 ];
 
 const STOPWORDS = new Set(["and", "the", "with", "for", "from", "that", "this", "who", "has", "any", "some", "someone"]);
 
 export function searchDemoMoments(params: {
   query: string;
-  indexedAssetIds: string[];
   modalities: Array<"video" | "transcript">;
   threshold: number;
-  assets: S3ShootAsset[];
 }): MomentHit[] {
   const tokens = params.query
     .toLowerCase()
@@ -335,13 +175,11 @@ export function searchDemoMoments(params: {
     .split(/\s+/)
     .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
 
-  const assetMap = new Map(params.assets.map((a) => [a.asset_id, a]));
-  const indexedSet = new Set(params.indexedAssetIds);
+  const assetMap = new Map(DEMO_ASSETS.map((a) => [a.asset_id, a]));
 
   const scored: MomentHit[] = [];
 
   for (const m of DEMO_MOMENTS) {
-    if (!indexedSet.has(m.asset_id)) continue;
     const asset = assetMap.get(m.asset_id);
     if (!asset) continue;
 
@@ -409,7 +247,6 @@ const DEMO_CAPTIONS: Record<string, string> = {
   "studio-flatlay-kit": "Cleanser, cream, tint. That's the whole routine, and it all fits in one kit.",
   "nina-mirror-hook": "If your skin gives up by 2 PM every winter, this one's for you.",
   "studio-kit-brushes": "Ten seconds to unpack, and every brush snaps right into place.",
-  "devon-creator-reel": "Three weeks in, and it's the only bottle still on the sink.",
   "maya-moisturizer-demo": "Pills under your SPF? Watch how fast this one sinks in.",
 };
 

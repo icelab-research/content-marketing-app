@@ -28,7 +28,7 @@ Open http://localhost:3000. It starts with demo videos, so you don't need an acc
    cp .env.example .env
    ```
 
-3. In `.env`, set `ICELAB_API_KEY` to your key and `ICELAB_INDEX` to the index you want to search.
+3. In `.env`, set `ICELAB_API_KEY` to your key and `ICELAB_INDEX` to an index that already has videos in it. [Build your own](#build-your-own) shows how to add some.
 4. Restart `pnpm dev`.
 
 Searching and captions use credits from your Ice Lab account. The key stays on the server and never reaches the browser.
@@ -42,29 +42,16 @@ Each button calls one function in [`src/server/workflow.ts`](./src/server/workfl
 | Find clips | `POST /api/v1/search` |
 | Use this clip | `POST /api/v1/clips` |
 | Write it for me | `POST /api/v1/assets/{asset_id}/ask` |
-| Your bucket | `GET /api/v1/storage/connections` and `POST /api/v1/ingest` |
-| On the lookout | `/api/v1/monitors` |
 
 The demo has no server-side videos to cut, so its clips are links that open the original video at the right second. With your own bucket, each clip is a separate MP4.
 
-Here is the search, using the [`@ice-lab/media`](https://www.npmjs.com/package/@ice-lab/media) SDK:
+## Build your own
 
-```ts
-import { IceLabMedia } from "@ice-lab/media";
+The bottom of the [live page](https://content-marketing-example.icelab.sh) walks through it step by step: make a project and an index, tag each video with its owner, search only that user's videos, and show the name, file and date. The same steps are in [`docs/aws-s3-content-marketing.mdx`](./docs/aws-s3-content-marketing.mdx).
 
-const client = new IceLabMedia({ apiKey: process.env.ICELAB_API_KEY! });
+[![The four steps, each with code to copy](./docs/screenshots/04-step-by-step.png)](https://content-marketing-example.icelab.sh)
 
-const { results } = await client.search({
-  query: "someone opening the box",
-  asset_class: "your-index",
-  types: ["video", "transcript"],
-  limit: 12,
-});
-
-for (const hit of results) {
-  console.log(hit.asset_id, hit.start_ms, hit.end_ms);
-}
-```
+The snippets need `@ice-lab/media` 0.6, which isn't on npm yet. The app itself runs on 0.5.
 
 The page itself is [`src/routes/index.tsx`](./src/routes/index.tsx). It's built with TanStack Start, React and Tailwind CSS.
 

@@ -1,26 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createFileRoute } from "@tanstack/react-router";
 import { Code } from "lucide-react";
-import { BucketCard } from "../components/BucketCard";
 import { BucketMark } from "../components/BucketBuddy";
 import { ClipCard } from "../components/ClipCard";
 import { Hero } from "../components/Hero";
-import { LookoutCard } from "../components/LookoutCard";
 import { SendCard } from "../components/SendCard";
 import { quietButtonStyles } from "../components/styles";
-import { CAMPAIGN_BRIEF_PRESETS, INCOMING_DEMO_ASSET, searchDemoMoments } from "../server/demo-catalog";
-import {
-  askAssetFn,
-  createMonitorFn,
-  exportClipFn,
-  getWorkspaceStateFn,
-  ingestS3ObjectFn,
-  searchBriefFn,
-  simulateIncomingS3UploadFn,
-  toggleMonitorFn,
-} from "../server/workflow";
-import type { ExportedClip, MomentHit, S3ShootAsset, UgcMonitor, UgcMonitorEvent } from "../shared/types";
+import { Tutorial } from "../components/Tutorial";
+import { CAMPAIGN_BRIEF_PRESETS, searchDemoMoments } from "../server/demo-catalog";
+import { askAssetFn, exportClipFn, getWorkspaceStateFn, searchBriefFn } from "../server/workflow";
+import type { ExportedClip, MomentHit } from "../shared/types";
 
 const REPO_URL = "https://github.com/icelab-research/content-marketing-app";
 const FIRST_QUERY = CAMPAIGN_BRIEF_PRESETS[0].query;
@@ -30,17 +20,11 @@ const THRESHOLD = 0.55;
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const workspace = await getWorkspaceStateFn({ data: {} });
+    const workspace = await getWorkspaceStateFn();
     // live searches cost credits, so only the demo starts with one already run
     const hits =
       workspace.default_mode === "demo"
-        ? searchDemoMoments({
-            query: FIRST_QUERY,
-            indexedAssetIds: readyIds(workspace.assets),
-            modalities: MODALITIES,
-            threshold: THRESHOLD,
-            assets: workspace.assets,
-          })
+        ? searchDemoMoments({ query: FIRST_QUERY, modalities: MODALITIES, threshold: THRESHOLD })
         : null;
     return { workspace, hits };
   },
@@ -48,22 +32,6 @@ export const Route = createFileRoute("/")({
 });
 
 type Picked = { hit: MomentHit; clip: ExportedClip };
-
-function readyIds(assets: S3ShootAsset[]) {
-  return assets.filter((asset) => asset.status === "ready").map((asset) => asset.asset_id);
-}
-
-/** a lookout match has everything a search hit does, so it can be picked the same way. */
-function hitFromEvent(event: UgcMonitorEvent): MomentHit {
-  return {
-    ...event,
-    clip_id: `${event.asset_id}:${event.start_ms}:${event.end_ms}`,
-    asset_duration_ms: event.end_ms,
-    provenance: [{ source: "visual" }],
-    visual_note: "",
-    tags: [],
-  };
-}
 
 function StudioPage() {
   const { workspace, hits: firstHits } = Route.useLoaderData();
@@ -78,21 +46,9 @@ function StudioPage() {
   const [picked, setPicked] = useState<Picked[]>([]);
   // a written caption belongs to its clip: take the clip away and the caption goes too
   const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
-  const [assets, setAssets] = useState(workspace.assets);
-  const [monitors, setMonitors] = useState(workspace.monitors);
-  const [events, setEvents] = useState(workspace.monitor_events);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const clipList = useRef<HTMLUListElement>(null);
-  const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(
-    workspace.warning ? { text: workspace.warning, isError: true } : null,
-  );
-
-  // good news clears itself. errors stay until you close them.
-  useEffect(() => {
-    if (!notice || notice.isError) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(timer);
-  }, [notice]);
+  const [problem, setProblem] = useState(workspace.warning);
 
   /** runs one sdk call: marks it busy and shows what went wrong. */
   async function run<T>(
@@ -101,13 +57,13 @@ function StudioPage() {
     onDone: (result: T) => void,
   ): Promise<boolean> {
     setBusy((all) => new Set(all).add(name));
-    setNotice(null);
+    setProblem(undefined);
     try {
       const result = await call();
       onDone(result);
       return true;
     } catch (error) {
-      setNotice({ text: error instanceof Error ? error.message : "That didn't work. Try again.", isError: true });
+      setProblem(error instanceof Error ? error.message : "That didn't work. Try again.");
       return false;
     } finally {
       setBusy((all) => new Set([...all].filter((item) => item !== name)));
@@ -126,8 +82,6 @@ function StudioPage() {
             index,
             modalities: MODALITIES,
             threshold: THRESHOLD,
-            indexedAssetIds: readyIds(assets),
-            demoAssets: assets,
           },
         }),
       ({ results }) => {
@@ -172,80 +126,6 @@ function StudioPage() {
     );
   }
 
-  async function indexAsset(asset: S3ShootAsset) {
-    const setStatus = (status: S3ShootAsset["status"]) =>
-      setAssets((all) => all.map((item) => (item.asset_id === asset.asset_id ? { ...item, status } : item)));
-    setStatus("indexing");
-    const ok = await run(
-      `index:${asset.asset_id}`,
-      () =>
-        ingestS3ObjectFn({
-          data: { mode, bucket_key: asset.bucket_key, asset_id: asset.asset_id, index, tags: asset.tags },
-        }),
-      ({ status }) => {
-        setStatus(status);
-        setNotice({
-          text:
-            status === "ready"
-              ? `${asset.title} is ready to search.`
-              : `Watching ${asset.title} now. Refresh in a few minutes to search it.`,
-        });
-      },
-    );
-    if (!ok) setStatus("failed");
-  }
-
-  function addByPath(path: string) {
-    const filename = path.split("/").pop() || path;
-    const asset: S3ShootAsset = {
-      asset_id: path.replace(/\.[^./]+$/, "").replace(/[^a-zA-Z0-9-]+/g, "-").toLowerCase(),
-      bucket_key: path,
-      filename,
-      title: filename,
-      creator: "Your bucket",
-      shoot_label: index,
-      duration_ms: 0,
-      size_bytes: 0,
-      aspect: "16:9",
-      status: "unindexed",
-      storage_mode: "external_readonly",
-      tags: [],
-      thumbnail_url: "",
-      playback_url: "",
-    };
-    setAssets((all) => [asset, ...all.filter((item) => item.asset_id !== asset.asset_id)]);
-    return indexAsset(asset);
-  }
-
-  function addMonitor(text: string) {
-    return run(
-      "monitor",
-      () => createMonitorFn({ data: { mode, text, slug: text, index, threshold: 0.7 } }),
-      ({ monitor }) => setMonitors((all) => [...all, monitor]),
-    );
-  }
-
-  function toggleMonitor(monitor: UgcMonitor) {
-    return run(
-      `toggle:${monitor.id}`,
-      () => toggleMonitorFn({ data: { mode, monitor_id: monitor.id, enabled: !monitor.enabled } }),
-      ({ enabled }) =>
-        setMonitors((all) => all.map((item) => (item.id === monitor.id ? { ...item, enabled } : item))),
-    );
-  }
-
-  function pretendUpload() {
-    return run(
-      "upload",
-      () => simulateIncomingS3UploadFn({ data: { index, activeMonitors: monitors } }),
-      ({ asset, event }) => {
-        setAssets((all) => [asset, ...all]);
-        if (event) setEvents((all) => [event, ...all]);
-        else setNotice({ text: `${asset.title} landed. Nothing on your lookout list matched.` });
-      },
-    );
-  }
-
   function showMore() {
     flushSync(() => setShowAll(true));
     // the button is gone now, so carry keyboard users on to the first new clip
@@ -255,7 +135,6 @@ function StudioPage() {
   const caption = draft.clipId && !picked.some(({ clip }) => clip.id === draft.clipId) ? "" : draft.text;
   const shown = showAll ? hits : hits?.slice(0, FIRST_PAGE);
   const pickedIds = new Set(picked.map(({ hit }) => hit.clip_id));
-  const uploadLanded = assets.some((asset) => asset.asset_id === INCOMING_DEMO_ASSET.asset_id);
 
   return (
     <>
@@ -320,27 +199,7 @@ function StudioPage() {
           />
         </section>
 
-        <div className="grid grid-cols-1 items-start gap-5 px-gutter lg:grid-cols-2">
-          <BucketCard
-            connection={workspace.connection}
-            assets={assets}
-            canAddByPath={!isDemo}
-            onIndex={(asset) => void indexAsset(asset)}
-            onAddPath={(path) => void addByPath(path)}
-          />
-          <LookoutCard
-            monitors={monitors}
-            events={events}
-            pickedIds={pickedIds}
-            adding={busy.has("monitor")}
-            isCutting={(clipId) => busy.has(`cut:${clipId}`)}
-            landing={busy.has("upload")}
-            onAdd={(text) => void addMonitor(text)}
-            onToggle={(monitor) => void toggleMonitor(monitor)}
-            onUse={(event) => void togglePick(hitFromEvent(event))}
-            onPretendUpload={isDemo && !uploadLanded ? () => void pretendUpload() : undefined}
-          />
-        </div>
+        <Tutorial />
       </main>
 
       <footer className="border-t-2 border-ink px-gutter py-8 text-[16px]">
@@ -350,14 +209,14 @@ function StudioPage() {
       </footer>
 
       <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-5 z-10 flex justify-center">
-        {notice && (
+        {problem && (
           <p
-            className={`flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop ${notice.isError ? "border-error-border bg-error-surface text-error-text" : "border-ink bg-mint"}`}
+            className="flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop border-error-border bg-error-surface text-error-text"
           >
-            <span className="min-w-0 break-words">{notice.text}</span>
+            <span className="min-w-0 break-words">{problem}</span>
             <button
               type="button"
-              onClick={() => setNotice(null)}
+              onClick={() => setProblem(undefined)}
               className="min-h-11 shrink-0 px-3 underline underline-offset-4"
             >
               Close

@@ -51,7 +51,7 @@ await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v
 await button("Pause The first open").click();
 
 // show more hands focus to the first new clip
-await button("Show 2 more").press("Enter");
+await button(/^Show \d more$/).press("Enter");
 assert.match(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), /^Play /);
 
 // pick, write, copy
@@ -74,30 +74,17 @@ await button(/^Use this clip: The whole kit/).click();
 await send.getByText("1 clip", { exact: true }).waitFor();
 assert.equal(await page.getByLabel("Caption").inputValue(), "");
 
-// add two videos at once, then find one
-const bucket = section("Your bucket");
-await shoot(bucket, "02-s3-bucket.png");
-await button("Add Mirror check").click();
-await button("Add Brushes, up close").click();
-await page.waitForFunction(() => document.body.innerText.match(/\bReady\b/g)?.length === 6);
-await search.fill("mirror");
-await button("Find clips").click();
-await page.getByRole("heading", { name: "Mirror check", level: 3 }).waitFor();
-
-// lookout: add one, pause one, spot a new upload
-const lookout = section("On the lookout");
-await lookout.getByRole("textbox").fill("Someone laughing");
-await lookout.getByRole("button", { name: "Add", exact: true }).click();
-await page.getByRole("switch", { name: "Someone laughing" }).click();
-await page.getByRole("switch", { name: "Someone laughing", checked: false }).waitFor();
-// the built-in lookout is off, so only the one you wrote can spot it
-await page.getByRole("switch", { name: "A creator recommending us" }).click();
-await lookout.getByRole("textbox").fill("creator review");
-await lookout.getByRole("button", { name: "Add", exact: true }).click();
-await page.getByRole("switch", { name: "creator review" }).waitFor();
-await button("Pretend a new video just landed").dblclick();
-await button(/^Use: Three weeks in/).waitFor();
-await shoot(lookout, "04-ugc-scout.png");
+// the tutorial: switching user changes the code and who can be found
+const tutorial = section("Example: Build a content marketing app with us step by step");
+await tutorial.getByText("Maya can find it").waitFor();
+await tutorial.getByRole("radio", { name: "Claire" }).check({ force: true });
+await tutorial.getByText("Claire can find it").waitFor();
+assert.equal(await tutorial.getByText("Hidden from Claire").count(), 2);
+await button("Copy step 2").click();
+const step = await page.evaluate(() => navigator.clipboard.readText());
+assert.match(step, /tags: \["user:claire", "month:2026-12"\]/);
+assert.doesNotMatch(step, /maya/i);
+await shoot(tutorial, "04-step-by-step.png");
 
 assert.match(await page.getByRole("link", { name: "See the code" }).getAttribute("href"), /^https:\/\/github\.com\//);
 

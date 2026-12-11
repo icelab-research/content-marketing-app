@@ -101,30 +101,6 @@ export async function listStorageConnections(
   );
 }
 
-export async function ingestExternalS3Object(
-  config: LiveSdkConfig,
-  req: {
-    bucket_key: string;
-    asset_id: string;
-    index: string;
-    tags?: string[];
-  },
-) {
-  const client = createIceLabClient(config);
-  // @ice-lab/media spreads extra S3 fields directly onto POST /api/v1/ingest
-  const payload = {
-    source: "s3" as const,
-    bucket_key: req.bucket_key,
-    storage_mode: "external_readonly",
-    asset_id: req.asset_id,
-    asset_class: req.index,
-    index: req.index,
-    media_kind: "video" as const,
-    tags: req.tags,
-  };
-  return client.ingest(payload as Parameters<IceLabMedia["ingest"]>[0]);
-}
-
 export async function createClipCut(
   config: LiveSdkConfig,
   req: {
