@@ -9,7 +9,7 @@ This walkthrough shows how a DTC marketing team indexes raw creator UGC and stud
 - **Full open-source app:** [`icelab-research/content-marketing-app`](https://github.com/icelab-research/content-marketing-app) (TanStack Start + React + TypeScript + `@ice-lab/media`)
 - **Zero-setup Demo Mode:** Clone and run `pnpm install && pnpm dev` with no API key required, then set `ICELAB_API_KEY` in `.env` to switch to your connected AWS S3 bucket.
 
-![Campaign brief search and video preview stage](/images/examples/content-marketing/01-campaign-brief.png)
+![The example app: a search box and a friendly bucket](/images/examples/content-marketing/01-campaign-brief.png)
 
 ## Architecture
 
@@ -66,7 +66,7 @@ if (task.status === "failed") {
 }
 ```
 
-![Connected AWS S3 bucket and zero-copy ingest queue](/images/examples/content-marketing/02-s3-bucket.png)
+![Videos in the connected S3 bucket](/images/examples/content-marketing/02-s3-bucket.png)
 
 ## Step 3: Turn a campaign brief into ranked moments + grounded copy
 
@@ -113,7 +113,7 @@ const clip = await client.createClip({
 // Share clip.clip_url alongside drafted hook + caption in Slack or WhatsApp
 ```
 
-![Exported rough cuts and Slack review card](/images/examples/content-marketing/03-review-card.png)
+![Picked clips with a caption, ready to copy](/images/examples/content-marketing/03-review-card.png)
 
 ## Step 5: Keep an always-on UGC scout watching new S3 shoots
 
@@ -133,7 +133,7 @@ const { items } = await client.listMonitorEvents(monitor.id, {
 });
 ```
 
-![Always-on UGC monitors and matched feed](/images/examples/content-marketing/04-ugc-scout.png)
+![Things to look out for, and a video that matched](/images/examples/content-marketing/04-ugc-scout.png)
 
 ## Related
 

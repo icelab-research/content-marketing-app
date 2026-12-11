@@ -1,7 +1,5 @@
 export type RuntimeMode = "demo" | "live";
 
-export type WorkflowTab = "bucket" | "brief" | "review" | "scout";
-
 export type S3IngestStatus = "unindexed" | "pending" | "indexing" | "ready" | "failed";
 
 export type StorageConnectionView = {
@@ -74,7 +72,6 @@ export type AskVideoResult = {
   summary_status: "on" | "off" | "failed";
   answer_text: string;
   moments: AskCitationMoment[];
-  suggested_hook: string;
   suggested_caption: string;
 };
 

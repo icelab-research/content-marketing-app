@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createFileRoute } from "@tanstack/react-router";
-import { BriefSearchPanel } from "../components/BriefSearchPanel";
-import { ReviewCardPanel } from "../components/ReviewCardPanel";
-import { S3BucketPanel } from "../components/S3BucketPanel";
-import { SdkTraceDrawer } from "../components/SdkTraceDrawer";
-import { TopBar } from "../components/TopBar";
-import { UgcScoutPanel } from "../components/UgcScoutPanel";
-import {
-  CAMPAIGN_BRIEF_PRESETS,
-  searchDemoMoments,
-} from "../server/demo-catalog";
+import { Code } from "lucide-react";
+import { BucketCard } from "../components/BucketCard";
+import { BucketMark } from "../components/BucketBuddy";
+import { ClipCard } from "../components/ClipCard";
+import { CodeDrawer } from "../components/CodeDrawer";
+import { Hero } from "../components/Hero";
+import { LookoutCard } from "../components/LookoutCard";
+import { SendCard } from "../components/SendCard";
+import { quietButtonStyles } from "../components/styles";
+import { CAMPAIGN_BRIEF_PRESETS, INCOMING_DEMO_ASSET, searchDemoMoments } from "../server/demo-catalog";
 import {
   askAssetFn,
   createMonitorFn,
@@ -20,630 +21,359 @@ import {
   simulateIncomingS3UploadFn,
   toggleMonitorFn,
 } from "../server/workflow";
-import type {
-  AskVideoResult,
-  ExportedClip,
-  MomentHit,
-  RuntimeMode,
-  S3ShootAsset,
-  SdkTraceEntry,
-  UgcMonitor,
-  UgcMonitorEvent,
-  WorkflowTab,
-} from "../shared/types";
+import type { ExportedClip, MomentHit, S3ShootAsset, SdkTraceEntry, UgcMonitor, UgcMonitorEvent } from "../shared/types";
 
-const DEFAULT_BRIEF = CAMPAIGN_BRIEF_PRESETS[0].query;
+const FIRST_QUERY = CAMPAIGN_BRIEF_PRESETS[0].query;
+const FIRST_PAGE = 3;
+const MODALITIES: Array<"video" | "transcript"> = ["video", "transcript"];
+const THRESHOLD = 0.55;
 
 export const Route = createFileRoute("/")({
   loader: async () => {
     const workspace = await getWorkspaceStateFn({ data: {} });
-    const readyIds = workspace.assets
-      .filter((a) => a.status === "ready")
-      .map((a) => a.asset_id);
-
-    const initialHits =
+    // live searches cost credits, so only the demo starts with one already run
+    const hits =
       workspace.default_mode === "demo"
         ? searchDemoMoments({
-            query: DEFAULT_BRIEF,
-            indexedAssetIds: readyIds,
-            modalities: ["video", "transcript"],
-            threshold: 0.55,
+            query: FIRST_QUERY,
+            indexedAssetIds: readyIds(workspace.assets),
+            modalities: MODALITIES,
+            threshold: THRESHOLD,
             assets: workspace.assets,
           })
-        : [];
-
-    return {
-      workspace,
-      initialHits,
-    };
+        : null;
+    return { workspace, hits };
   },
-  component: ContentStudioPage,
+  component: StudioPage,
 });
 
-function buildInitialClip(hit: MomentHit | undefined): ExportedClip[] {
-  if (!hit) return [];
-  const startSec = (hit.start_ms / 1000).toFixed(1);
-  const endSec = (hit.end_ms / 1000).toFixed(1);
-  return [
-    {
-      id: `clip_${hit.asset_id}_${hit.start_ms}_${hit.end_ms}`,
-      asset_id: hit.asset_id,
-      title: hit.title,
-      creator: hit.creator,
-      start_ms: hit.start_ms,
-      end_ms: hit.end_ms,
-      clip_url: `${hit.playback_url}#t=${startSec},${endSec}`,
-      source_playback_url: hit.playback_url,
-      expires_at: "2026-12-11T05:00:00.000Z",
-      size_bytes: Math.round(((hit.end_ms - hit.start_ms) / 1000) * 312_000),
-      content_type: "video/mp4",
-      thumbnail_url: hit.thumbnail_url,
-      transcript_snippet: hit.transcript_snippet,
-      is_demo_cut: true,
-    },
-  ];
+type Picked = { hit: MomentHit; clip: ExportedClip };
+
+function readyIds(assets: S3ShootAsset[]) {
+  return assets.filter((asset) => asset.status === "ready").map((asset) => asset.asset_id);
 }
 
-function ContentStudioPage() {
-  const { workspace, initialHits } = Route.useLoaderData();
+/** a lookout match has everything a search hit does, so it can be picked the same way. */
+function hitFromEvent(event: UgcMonitorEvent): MomentHit {
+  return {
+    ...event,
+    clip_id: `${event.asset_id}:${event.start_ms}:${event.end_ms}`,
+    asset_duration_ms: event.end_ms,
+    provenance: [{ source: "visual" }],
+    visual_note: "",
+    tags: [],
+  };
+}
 
-  const [mode, setMode] = useState<RuntimeMode>(workspace.default_mode);
-  const [activeTab, setActiveTab] = useState<WorkflowTab>("brief");
-  const [drawerOpen, setDrawerOpen] = useState(false);
+function StudioPage() {
+  const { workspace, hits: firstHits } = Route.useLoaderData();
+  const mode = workspace.default_mode;
+  const isDemo = mode === "demo";
+  const index = workspace.index_name;
 
-  const [connection, setConnection] = useState(workspace.connection);
-  const [assets, setAssets] = useState<S3ShootAsset[]>(workspace.assets);
-  const [monitors, setMonitors] = useState<UgcMonitor[]>(workspace.monitors);
-  const [monitorEvents, setMonitorEvents] = useState<UgcMonitorEvent[]>(
-    workspace.monitor_events,
-  );
-  const [traces, setTraces] = useState<SdkTraceEntry[]>(workspace.traces);
-  const [warning, setWarning] = useState<string | undefined>(workspace.warning);
-
-  // Brief Search & Ask state
-  const [brief, setBrief] = useState<string>(DEFAULT_BRIEF);
-  const [modalities, setModalities] = useState<Array<"video" | "transcript">>([
-    "video",
-    "transcript",
-  ]);
-  const [hits, setHits] = useState<MomentHit[]>(initialHits);
-  const [selectedHit, setSelectedHit] = useState<MomentHit | null>(
-    initialHits[0] ?? null,
-  );
-  const [tookMs, setTookMs] = useState<number | null>(
-    workspace.default_mode === "demo" ? 41 : null,
-  );
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-
-  const [askResult, setAskResult] = useState<AskVideoResult | null>(null);
-  const [asking, setAsking] = useState(false);
-
-  // Ingest state
-  const [ingestingAssetId, setIngestingAssetId] = useState<string | null>(null);
-  const [ingestError, setIngestError] = useState<string | null>(null);
-
-  // Review Card / Clips state
-  const [exportedClips, setExportedClips] = useState<ExportedClip[]>(() =>
-    buildInitialClip(initialHits[0]),
-  );
-  const [cuttingClipId, setCuttingClipId] = useState<string | null>(null);
-  const [hookCopy, setHookCopy] = useState(
-    "“Wait—I did not expect a skincare drop to feel this weighty.”",
-  );
-  const [captionCopy, setCaptionCopy] = useState(
-    "Unfiltered first-open reaction + overhead Q4 Barrier Kit close-up. Cut straight from our private AWS S3 shoot folder in seconds via Ice Lab.",
-  );
-  const [ctaCopy, setCtaCopy] = useState(
-    "Shop the Q4 Barrier Kit — solisgoods.co/kit",
+  const [query, setQuery] = useState<string>(isDemo ? FIRST_QUERY : "");
+  // null means nobody has searched yet
+  const [hits, setHits] = useState<MomentHit[] | null>(firstHits);
+  const [showAll, setShowAll] = useState(false);
+  const [picked, setPicked] = useState<Picked[]>([]);
+  // a written caption belongs to its clip: take the clip away and the caption goes too
+  const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
+  const [assets, setAssets] = useState(workspace.assets);
+  const [monitors, setMonitors] = useState(workspace.monitors);
+  const [events, setEvents] = useState(workspace.monitor_events);
+  const [traces, setTraces] = useState(workspace.traces);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const clipList = useRef<HTMLUListElement>(null);
+  const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(
+    workspace.warning ? { text: workspace.warning, isError: true } : null,
   );
 
-  // UGC Scout state
-  const [creatingMonitor, setCreatingMonitor] = useState(false);
-  const [togglingMonitorId, setTogglingMonitorId] = useState<string | null>(
-    null,
-  );
-  const [simulatingUpload, setSimulatingUpload] = useState(false);
-  const [scoutError, setScoutError] = useState<string | null>(null);
-
-  // Subtle status banner for cross-tab confirmations
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  // good news clears itself. errors stay until you close them.
   useEffect(() => {
-    if (!statusNotice) return;
-    const t = setTimeout(() => setStatusNotice(null), 4000);
-    return () => clearTimeout(t);
-  }, [statusNotice]);
+    if (!notice || notice.isError) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
-  function pushTrace(entry: SdkTraceEntry) {
-    setTraces((prev) => [entry, ...prev].slice(0, 30));
-  }
-
-  async function handleToggleMode(next: RuntimeMode) {
-    if (next === mode) return;
-    setMode(next);
-    const fresh = await getWorkspaceStateFn({ data: { mode: next } });
-    setConnection(fresh.connection);
-    setAssets(fresh.assets);
-    setMonitors(fresh.monitors);
-    setMonitorEvents(fresh.monitor_events);
-    setTraces(fresh.traces);
-    setWarning(fresh.warning);
-    if (next === "demo") {
-      const demoHits = searchDemoMoments({
-        query: brief,
-        indexedAssetIds: fresh.assets
-          .filter((a) => a.status === "ready")
-          .map((a) => a.asset_id),
-        modalities,
-        threshold: 0.55,
-        assets: fresh.assets,
-      });
-      setHits(demoHits);
-      setSelectedHit(demoHits[0] ?? null);
-    } else {
-      setHits([]);
-      setSelectedHit(null);
-    }
-  }
-
-  async function handleRunSearch(queryOverride?: string) {
-    const query = (queryOverride ?? brief).trim();
-    if (!query) return;
-    setSearching(true);
-    setSearchError(null);
+  /** runs one sdk call: marks it busy, records its code, and shows what went wrong. */
+  async function run<T extends { trace: SdkTraceEntry }>(
+    name: string,
+    call: () => Promise<T>,
+    onDone: (result: T) => void,
+  ): Promise<boolean> {
+    setBusy((all) => new Set(all).add(name));
+    setNotice(null);
     try {
-      const readyIds = assets
-        .filter((a) => a.status === "ready")
-        .map((a) => a.asset_id);
-      const res = await searchBriefFn({
-        data: {
-          mode,
-          query,
-          index: workspace.index_name,
-          modalities,
-          threshold: 0.55,
-          indexedAssetIds: readyIds,
-          demoAssets: assets,
-        },
-      });
-      setHits(res.results);
-      setSelectedHit(res.results[0] ?? null);
-      setTookMs(res.took_ms);
-      pushTrace(res.trace);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error
-          ? err.message
-          : "Search failed. Check your Ice Lab API key and index.",
-      );
+      const result = await call();
+      setTraces((all) => [result.trace, ...all].slice(0, 30));
+      onDone(result);
+      return true;
+    } catch (error) {
+      setNotice({ text: error instanceof Error ? error.message : "That didn't work. Try again.", isError: true });
+      return false;
     } finally {
-      setSearching(false);
+      setBusy((all) => new Set([...all].filter((item) => item !== name)));
     }
   }
 
-  function handleToggleModality(mod: "video" | "transcript") {
-    setModalities((prev) => {
-      if (prev.includes(mod)) {
-        // Keep at least one modality active
-        if (prev.length === 1) return prev;
-        return prev.filter((m) => m !== mod);
-      }
-      return [...prev, mod];
-    });
-  }
-
-  async function handleIngestAsset(
-    asset: S3ShootAsset,
-    sourceAssets?: S3ShootAsset[],
-  ) {
-    setIngestingAssetId(asset.asset_id);
-    setIngestError(null);
-    setAssets((prev) =>
-      prev.map((a) =>
-        a.asset_id === asset.asset_id ? { ...a, status: "indexing" } : a,
-      ),
+  function search(text: string) {
+    if (!text.trim()) return;
+    return run(
+      "search",
+      () =>
+        searchBriefFn({
+          data: {
+            mode,
+            query: text.trim(),
+            index,
+            modalities: MODALITIES,
+            threshold: THRESHOLD,
+            indexedAssetIds: readyIds(assets),
+            demoAssets: assets,
+          },
+        }),
+      ({ results }) => {
+        setHits(results);
+        setShowAll(false);
+      },
     );
-    try {
-      const res = await ingestS3ObjectFn({
-        data: {
-          mode,
-          bucket_key: asset.bucket_key,
-          asset_id: asset.asset_id,
-          index: workspace.index_name,
-          tags: asset.tags,
-        },
-      });
-      pushTrace(res.trace);
-      const indexedAt = new Date().toISOString();
-      const base = sourceAssets ?? assets;
-      const nextAssets = base.map((a) =>
-        a.asset_id === asset.asset_id
-          ? {
-              ...a,
-              status: res.status,
-              task_id: res.task_id,
-              indexed_at: indexedAt,
-            }
-          : a,
-      );
-      setAssets((prev) =>
-        prev.map((a) =>
-          a.asset_id === asset.asset_id
-            ? {
-                ...a,
-                status: res.status,
-                task_id: res.task_id,
-                indexed_at: indexedAt,
-              }
-            : a,
-        ),
-      );
-      setStatusNotice(
-        `Indexed ${asset.filename} in place via external_readonly — ready for brief search.`,
-      );
-      if (mode === "demo") {
-        const refreshedHits = searchDemoMoments({
-          query: brief,
-          indexedAssetIds: nextAssets
-            .filter((a) => a.status === "ready")
-            .map((a) => a.asset_id),
-          modalities,
-          threshold: 0.55,
-          assets: nextAssets,
-        });
-        setHits(refreshedHits);
-        if (!selectedHit && refreshedHits[0]) setSelectedHit(refreshedHits[0]);
-      }
-    } catch (err) {
-      setAssets((prev) =>
-        prev.map((a) =>
-          a.asset_id === asset.asset_id ? { ...a, status: "failed" } : a,
-        ),
-      );
-      setIngestError(
-        err instanceof Error
-          ? err.message
-          : "Could not ingest S3 object. Verify bucket permissions and prefix.",
-      );
-    } finally {
-      setIngestingAssetId(null);
-    }
   }
 
-  async function handleIngestCustomKey(bucketKey: string, assetId: string) {
-    const newAsset: S3ShootAsset = {
-      asset_id: assetId,
-      bucket_key: bucketKey,
-      filename: bucketKey.split("/").pop() ?? bucketKey,
-      title: assetId,
-      creator: mode === "live" ? "Connected S3 shoot" : "Custom S3 take",
-      shoot_label: workspace.index_name,
-      duration_ms: 14_000,
-      size_bytes: 4_200_000,
+  function unpick(clipId: string) {
+    setPicked((all) => all.filter(({ clip }) => clip.id !== clipId));
+  }
+
+  function togglePick(hit: MomentHit) {
+    const existing = picked.find((pick) => pick.hit.clip_id === hit.clip_id);
+    if (existing) return unpick(existing.clip.id);
+    return run(
+      `cut:${hit.clip_id}`,
+      () => exportClipFn({ data: { mode, index, hit } }),
+      ({ clip }) =>
+        setPicked((all) => (all.some((pick) => pick.clip.id === clip.id) ? all : [...all, { hit, clip }])),
+    );
+  }
+
+  function writeCaption() {
+    const clip = picked[0]?.clip;
+    const asset = assets.find((item) => item.asset_id === clip?.asset_id);
+    if (!clip || !asset) return;
+    return run(
+      "write",
+      () =>
+        askAssetFn({
+          data: {
+            mode,
+            asset,
+            index,
+            question: "Write a short, friendly social caption for this video. Two sentences at most.",
+          },
+        }),
+      // drop the [1] style citations, they mean nothing in a post
+      ({ result }) => setDraft({ text: result.suggested_caption.replace(/\s*\[\d+\]/g, ""), clipId: clip.id }),
+    );
+  }
+
+  async function indexAsset(asset: S3ShootAsset) {
+    const setStatus = (status: S3ShootAsset["status"]) =>
+      setAssets((all) => all.map((item) => (item.asset_id === asset.asset_id ? { ...item, status } : item)));
+    setStatus("indexing");
+    const ok = await run(
+      `index:${asset.asset_id}`,
+      () =>
+        ingestS3ObjectFn({
+          data: { mode, bucket_key: asset.bucket_key, asset_id: asset.asset_id, index, tags: asset.tags },
+        }),
+      ({ status }) => {
+        setStatus(status);
+        setNotice({
+          text:
+            status === "ready"
+              ? `${asset.title} is ready to search.`
+              : `Watching ${asset.title} now. Refresh in a few minutes to search it.`,
+        });
+      },
+    );
+    if (!ok) setStatus("failed");
+  }
+
+  function addByPath(path: string) {
+    const filename = path.split("/").pop() || path;
+    const asset: S3ShootAsset = {
+      asset_id: path.replace(/\.[^./]+$/, "").replace(/[^a-zA-Z0-9-]+/g, "-").toLowerCase(),
+      bucket_key: path,
+      filename,
+      title: filename,
+      creator: "Your bucket",
+      shoot_label: index,
+      duration_ms: 0,
+      size_bytes: 0,
       aspect: "16:9",
       status: "unindexed",
       storage_mode: "external_readonly",
-      tags: ["ugc", "s3-custom"],
-      thumbnail_url: "https://assets.mixkit.co/videos/40549/40549-thumb-720-0.jpg",
-      playback_url: "https://assets.mixkit.co/videos/40549/40549-720.mp4",
+      tags: [],
+      thumbnail_url: "",
+      playback_url: "",
     };
-    const nextList = [newAsset, ...assets];
-    setAssets(nextList);
-    await handleIngestAsset(newAsset, nextList);
+    setAssets((all) => [asset, ...all.filter((item) => item.asset_id !== asset.asset_id)]);
+    return indexAsset(asset);
   }
 
-  async function handleAskVideo(asset: S3ShootAsset, question: string) {
-    setAsking(true);
-    setSearchError(null);
-    try {
-      const res = await askAssetFn({
-        data: {
-          mode,
-          asset,
-          question,
-          index: workspace.index_name,
-        },
-      });
-      setAskResult(res.result);
-      pushTrace(res.trace);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error ? err.message : "Could not run Ask Video.",
-      );
-    } finally {
-      setAsking(false);
-    }
+  function addMonitor(text: string) {
+    return run(
+      "monitor",
+      () => createMonitorFn({ data: { mode, text, slug: text, index, threshold: 0.7 } }),
+      ({ monitor }) => setMonitors((all) => [...all, monitor]),
+    );
   }
 
-  async function handleCutClip(hit: MomentHit) {
-    setCuttingClipId(hit.clip_id);
-    setSearchError(null);
-    try {
-      const res = await exportClipFn({
-        data: {
-          mode,
-          index: workspace.index_name,
-          hit,
-        },
-      });
-      setExportedClips((prev) => {
-        if (prev.some((c) => c.id === res.clip.id)) return prev;
-        return [...prev, res.clip];
-      });
-      pushTrace(res.trace);
-      setStatusNotice(`Exported MP4 rough cut from ${hit.title} to Review Card.`);
-    } catch (err) {
-      setSearchError(
-        err instanceof Error ? err.message : "Clip cut failed.",
-      );
-    } finally {
-      setCuttingClipId(null);
-    }
+  function toggleMonitor(monitor: UgcMonitor) {
+    return run(
+      `toggle:${monitor.id}`,
+      () => toggleMonitorFn({ data: { mode, monitor_id: monitor.id, enabled: !monitor.enabled } }),
+      ({ enabled }) =>
+        setMonitors((all) => all.map((item) => (item.id === monitor.id ? { ...item, enabled } : item))),
+    );
   }
 
-  async function handleCreateMonitor(input: {
-    text: string;
-    slug: string;
-    threshold: number;
-  }) {
-    setCreatingMonitor(true);
-    setScoutError(null);
-    try {
-      const res = await createMonitorFn({
-        data: {
-          mode,
-          text: input.text,
-          slug: input.slug,
-          index: workspace.index_name,
-          threshold: input.threshold,
-        },
-      });
-      setMonitors((prev) => [res.monitor, ...prev]);
-      pushTrace(res.trace);
-      setStatusNotice(`Created UGC monitor "${res.monitor.slug}".`);
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not create monitor.",
-      );
-    } finally {
-      setCreatingMonitor(false);
-    }
+  function pretendUpload() {
+    return run(
+      "upload",
+      () => simulateIncomingS3UploadFn({ data: { index, activeMonitors: monitors } }),
+      ({ asset, event }) => {
+        setAssets((all) => [asset, ...all]);
+        if (event) setEvents((all) => [event, ...all]);
+        else setNotice({ text: `${asset.title} landed. Nothing on your lookout list matched.` });
+      },
+    );
   }
 
-  async function handleToggleMonitor(monitorId: string, enabled: boolean) {
-    setTogglingMonitorId(monitorId);
-    setScoutError(null);
-    try {
-      const res = await toggleMonitorFn({
-        data: { mode, monitor_id: monitorId, enabled },
-      });
-      setMonitors((prev) =>
-        prev.map((m) =>
-          m.id === monitorId ? { ...m, enabled: res.enabled } : m,
-        ),
-      );
-      pushTrace(res.trace);
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not update monitor.",
-      );
-    } finally {
-      setTogglingMonitorId(null);
-    }
+  function showMore() {
+    flushSync(() => setShowAll(true));
+    // the button is gone now, so carry keyboard users on to the first new clip
+    clipList.current?.children[FIRST_PAGE]?.querySelector("button")?.focus();
   }
 
-  async function handleSimulateIncomingUpload() {
-    setSimulatingUpload(true);
-    setScoutError(null);
-    try {
-      const res = await simulateIncomingS3UploadFn({
-        data: {
-          index: workspace.index_name,
-          activeMonitors: monitors,
-        },
-      });
-      setAssets((prev) =>
-        prev.some((a) => a.asset_id === res.asset.asset_id)
-          ? prev
-          : [res.asset, ...prev],
-      );
-      setMonitorEvents((prev) => [res.event, ...prev]);
-      pushTrace(res.trace);
-      setStatusNotice(
-        `New S3 upload ${res.asset.filename} matched monitor "${res.event.monitor_slug}".`,
-      );
-    } catch (err) {
-      setScoutError(
-        err instanceof Error ? err.message : "Could not simulate S3 drop.",
-      );
-    } finally {
-      setSimulatingUpload(false);
-    }
-  }
-
-  async function handleCutFromEvent(evt: UgcMonitorEvent) {
-    const asset = assets.find((a) => a.asset_id === evt.asset_id);
-    const hit: MomentHit = {
-      clip_id: `${evt.asset_id}:${evt.start_ms}:${evt.end_ms}`,
-      asset_id: evt.asset_id,
-      title: evt.title,
-      creator: evt.creator,
-      bucket_key: evt.bucket_key,
-      start_ms: evt.start_ms,
-      end_ms: evt.end_ms,
-      asset_duration_ms: asset?.duration_ms ?? Math.max(evt.end_ms + 2000, 15_000),
-      score: evt.score,
-      match_type: evt.match_type,
-      provenance: [
-        { source: "visual" },
-        ...(evt.transcript_snippet
-          ? [{ source: "speech" as const, snippet: evt.transcript_snippet }]
-          : []),
-      ],
-      transcript_snippet: evt.transcript_snippet,
-      visual_note: `Matched by always-on monitor ${evt.monitor_slug}`,
-      thumbnail_url: evt.thumbnail_url,
-      playback_url: evt.playback_url,
-      tags: ["monitor-match"],
-    };
-    await handleCutClip(hit);
-    setActiveTab("review");
-  }
-
-  const unindexedCount = assets.filter((a) => a.status === "unindexed").length;
+  const caption = draft.clipId && !picked.some(({ clip }) => clip.id === draft.clipId) ? "" : draft.text;
+  const shown = showAll ? hits : hits?.slice(0, FIRST_PAGE);
+  const pickedIds = new Set(picked.map(({ hit }) => hit.clip_id));
+  const uploadLanded = assets.some((asset) => asset.asset_id === INCOMING_DEMO_ASSET.asset_id);
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)]">
-      <TopBar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        connection={connection}
-        mode={mode}
-        liveConfigured={workspace.live_configured}
-        onToggleMode={handleToggleMode}
-        unindexedCount={unindexedCount}
-        clipCount={exportedClips.length}
-        eventCount={monitorEvents.length}
-        traceCount={traces.length}
-        onOpenTraceDrawer={() => setDrawerOpen(true)}
-      />
+    <>
+      <header className="flex items-center justify-between gap-4 px-gutter py-5">
+        <p className="flex items-center gap-2.5 whitespace-nowrap text-[20px] sm:text-[24px] font-bold tracking-[-0.03em]">
+          <BucketMark />
+          solis studio
+        </p>
+        <button type="button" onClick={() => setCodeOpen(true)} className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}>
+          <Code size={18} strokeWidth={2.75} aria-hidden="true" />
+          <span>
+            <span className="max-[359px]:sr-only">See the </span>code
+          </span>
+        </button>
+      </header>
 
-      {warning && (
-        <div className="border-b border-[var(--hairline)] bg-[var(--warn-bg)] px-4 py-2 text-xs text-[var(--warn)] sm:px-6">
-          <div className="mx-auto max-w-[1400px]">{warning}</div>
-        </div>
-      )}
+      <main className="grid grid-cols-1 gap-[clamp(56px,7vw,96px)] pb-[clamp(56px,7vw,96px)]">
+        <Hero
+          badge={isDemo ? "Demo videos" : "Your videos"}
+          query={query}
+          searching={busy.has("search")}
+          onQueryChange={setQuery}
+          onSearch={(text) => void search(text)}
+        />
 
-      {statusNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="border-b border-[var(--hairline)] bg-[var(--signal-wash)] px-4 py-2 text-xs font-medium text-[var(--ink)] sm:px-6"
-        >
-          <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-2">
-            <span>{statusNotice}</span>
-            <button
-              type="button"
-              onClick={() => setStatusNotice(null)}
-              className="text-xs underline"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+        {shown && hits && (
+          <section className="px-gutter" aria-labelledby="clips-title">
+            <h2 id="clips-title" className="mb-8">
+              {hits.length > 0 ? "Pick your favorites" : "No luck this time"}
+            </h2>
+            {hits.length === 0 && <p className="text-muted">Nothing in the bucket looks like that. Try other words.</p>}
+            <ul ref={clipList} className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {shown.map((hit) => (
+                <ClipCard
+                  key={hit.clip_id}
+                  hit={hit}
+                  picked={pickedIds.has(hit.clip_id)}
+                  cutting={busy.has(`cut:${hit.clip_id}`)}
+                  onToggle={(item) => void togglePick(item)}
+                />
+              ))}
+            </ul>
+            {hits.length > shown.length && (
+              <button type="button" onClick={showMore} className={`${quietButtonStyles} mt-6`}>
+                Show {hits.length - shown.length} more
+              </button>
+            )}
+          </section>
+        )}
 
-      <main>
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-brief"
-          hidden={activeTab !== "brief"}
-        >
-          {activeTab === "brief" && (
-            <BriefSearchPanel
-              brief={brief}
-              onBriefChange={setBrief}
-              modalities={modalities}
-              onToggleModality={handleToggleModality}
-              onRunSearch={handleRunSearch}
-              searching={searching}
-              tookMs={tookMs}
-              indexName={workspace.index_name}
-              hits={hits}
-              selectedHit={selectedHit}
-              onSelectHit={setSelectedHit}
-              exportedClips={exportedClips}
-              cuttingClipId={cuttingClipId}
-              onCutClip={handleCutClip}
-              onOpenReviewCard={() => setActiveTab("review")}
-              assets={assets}
-              askResult={askResult}
-              asking={asking}
-              onAskVideo={handleAskVideo}
-              onApplyAskCopy={(hook, caption) => {
-                setHookCopy(hook);
-                setCaptionCopy(caption);
-                setStatusNotice("Updated Review Card hook and caption from Ask Video.");
-              }}
-              searchError={searchError}
-            />
-          )}
-        </div>
+        <section className="px-gutter" aria-labelledby="send-title">
+          <h2 id="send-title" className="mb-8">
+            Send it to the team
+          </h2>
+          <SendCard
+            clips={picked.map(({ clip }) => clip)}
+            caption={caption}
+            writing={busy.has("write")}
+            onCaptionChange={(text) => setDraft({ text })}
+            onWrite={() => void writeCaption()}
+            onRemove={unpick}
+          />
+        </section>
 
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-bucket"
-          hidden={activeTab !== "bucket"}
-        >
-          {activeTab === "bucket" && (
-            <S3BucketPanel
-              connection={connection}
-              indexName={workspace.index_name}
-              mode={mode}
-              assets={assets}
-              ingestingAssetId={ingestingAssetId}
-              onIngestAsset={handleIngestAsset}
-              onIngestCustomKey={handleIngestCustomKey}
-              onJumpToBrief={() => setActiveTab("brief")}
-              ingestError={ingestError}
-            />
-          )}
-        </div>
-
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-review"
-          hidden={activeTab !== "review"}
-        >
-          {activeTab === "review" && (
-            <ReviewCardPanel
-              clips={exportedClips}
-              onRemoveClip={(id) =>
-                setExportedClips((prev) => prev.filter((c) => c.id !== id))
-              }
-              onBackToBrief={() => setActiveTab("brief")}
-              hookCopy={hookCopy}
-              onHookCopyChange={setHookCopy}
-              captionCopy={captionCopy}
-              onCaptionCopyChange={setCaptionCopy}
-              ctaCopy={ctaCopy}
-              onCtaCopyChange={setCtaCopy}
-              campaignTitle={
-                brief.length > 56 ? `${brief.slice(0, 56)}…` : brief
-              }
-            />
-          )}
-        </div>
-
-        <div
-          role="tabpanel"
-          aria-labelledby="tab-scout"
-          hidden={activeTab !== "scout"}
-        >
-          {activeTab === "scout" && (
-            <UgcScoutPanel
-              mode={mode}
-              indexName={workspace.index_name}
-              monitors={monitors}
-              events={monitorEvents}
-              creatingMonitor={creatingMonitor}
-              simulatingUpload={simulatingUpload}
-              togglingMonitorId={togglingMonitorId}
-              onCreateMonitor={handleCreateMonitor}
-              onToggleMonitor={handleToggleMonitor}
-              onSimulateIncomingUpload={handleSimulateIncomingUpload}
-              onCutFromEvent={handleCutFromEvent}
-              scoutError={scoutError}
-            />
-          )}
+        <div className="grid grid-cols-1 items-start gap-5 px-gutter lg:grid-cols-2">
+          <BucketCard
+            connection={workspace.connection}
+            assets={assets}
+            canAddByPath={!isDemo}
+            onIndex={(asset) => void indexAsset(asset)}
+            onAddPath={(path) => void addByPath(path)}
+          />
+          <LookoutCard
+            monitors={monitors}
+            events={events}
+            pickedIds={pickedIds}
+            adding={busy.has("monitor")}
+            onAdd={(text) => void addMonitor(text)}
+            onToggle={(monitor) => void toggleMonitor(monitor)}
+            onUse={(event) => void togglePick(hitFromEvent(event))}
+            onPretendUpload={isDemo && !uploadLanded ? () => void pretendUpload() : undefined}
+          />
         </div>
       </main>
 
-      <SdkTraceDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        traces={traces}
-      />
-    </div>
+      <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t-2 border-ink px-gutter py-8 text-[16px]">
+        <p className="text-muted">
+          {isDemo ? "Solis is a made-up brand. The names and quotes are made up too." : "Built with Ice Lab."}
+        </p>
+        <a
+          href="https://github.com/icelab-research/content-marketing-app"
+          className="py-2 underline underline-offset-[5px] hover:text-violet"
+        >
+          Get this app on GitHub
+        </a>
+      </footer>
+
+      <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-5 z-10 flex justify-center">
+        {notice && (
+          <p
+            className={`flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop ${notice.isError ? "border-error-border bg-error-surface text-error-text" : "border-ink bg-mint"}`}
+          >
+            <span className="min-w-0 break-words">{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="min-h-11 shrink-0 px-3 underline underline-offset-4"
+            >
+              Close
+            </button>
+          </p>
+        )}
+      </div>
+
+      <CodeDrawer open={codeOpen} onClose={() => setCodeOpen(false)} traces={traces} />
+    </>
   );
 }

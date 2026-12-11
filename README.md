@@ -1,37 +1,30 @@
-# Solis Studio — AI Content Marketing Workflow (Ice Lab + AWS S3)
+# Solis Studio
 
-A public reference app built with **TanStack Start, React 19, TypeScript, and `@ice-lab/media`** demonstrating an AI content-marketing video workflow powered by Ice Lab's zero-copy **AWS S3 data connector (`external_readonly`)**.
+Describe the shot, get the clip. An example app built on [Ice Lab](https://icelab.sh) that searches the videos in your own AWS S3 bucket, cuts the moments you pick, and gets them ready to send to your team.
 
-Clone and run it immediately in **Demo Mode** (backed by 7 curated royalty-free creator & studio clips with real video playback), or drop in your `ICELAB_API_KEY` to connect directly to your own private AWS S3 bucket.
+Built with TanStack Start, React 19, TypeScript and [`@ice-lab/media`](https://www.npmjs.com/package/@ice-lab/media). It runs without an API key on a few royalty-free demo videos.
 
-![Campaign brief search and video preview stage](./docs/screenshots/01-campaign-brief.png)
+![The home page: a search box and a friendly bucket](./docs/screenshots/01-campaign-brief.png)
 
-## What this example demonstrates
+## What it does
 
-A DTC brand keeps raw creator UGC and studio shoots in a private AWS S3 bucket (`s3://solis-raw-shoots/ugc/2026-q4/`). Marketers enter a campaign brief and move from raw footage to a Slack/WhatsApp-ready creative review card without uploading or copying a single source video file:
-
-1. **Connected S3 bucket status** (`GET /api/v1/storage/connections`) — verify bucket, prefix, region, and `external_readonly` zero-copy status without exposing AWS credentials.
-2. **Zero-copy S3 ingest** (`POST /api/v1/ingest` with `storage_mode: "external_readonly"`) — index raw takes directly from S3 in place (`pending → indexing → ready`).
-3. **Brief → Visual + spoken moment search** (`POST /api/v1/search`) — find exact timestamped moments matching visual actions, spoken lines, and on-screen text, with safe `Idempotency-Key` retries.
-4. **Grounded hook & caption drafting** (`POST /api/v1/assets/{asset_id}/ask`) — stream cited moments and social copy grounded directly in a shoot's frames and transcript.
-5. **Instant MP4 rough-cut export & review card** (`POST /api/v1/clips`) — cut free standalone H.264/AAC MP4 rough cuts (1-hour pre-signed URLs) and assemble a Slack or WhatsApp creative review brief.
-6. **Always-on UGC scout** (`POST / PATCH / GET /api/v1/monitors`) — watch newly indexed S3 uploads automatically and turn matched events into rough cuts in one click.
-
-Every action in the UI records the exact copyable `@ice-lab/media` TypeScript call in the built-in **SDK trace** slide-over drawer.
-
-## Screenshots
-
-| S3 bucket (`external_readonly`) | Review card (Slack / WhatsApp + MP4 cuts) |
+| On the page | Ice Lab API |
 |---|---|
-| ![Connected AWS S3 bucket](./docs/screenshots/02-s3-bucket.png) | ![Exported rough cuts and Slack review card](./docs/screenshots/03-review-card.png) |
+| **Describe the shot** and get the exact seconds that match | `POST /api/v1/search` |
+| **Use this clip** cuts an MP4 of just those seconds | `POST /api/v1/clips` |
+| **Write it for me** drafts a caption from what's in the video | `POST /api/v1/assets/{asset_id}/ask` |
+| **Your bucket** reads videos where they are, without copying them | `GET /api/v1/storage/connections`, `POST /api/v1/ingest` with `storage_mode: "external_readonly"` |
+| **On the lookout** checks every new video for the things you list | `/api/v1/monitors` |
 
-| Always-on UGC scout (Monitors) | Live TypeScript SDK trace drawer |
+Click **See the code** in the app to see the SDK call behind each thing you just did.
+
+| Send it to the team | On the lookout |
 |---|---|
-| ![Always-on UGC monitors and matched feed](./docs/screenshots/04-ugc-scout.png) | ![Copyable @ice-lab/media SDK trace drawer](./docs/screenshots/05-sdk-trace-drawer.png) |
+| ![Two picked clips with a caption](./docs/screenshots/03-review-card.png) | ![Things to look out for, and a video that matched](./docs/screenshots/04-ugc-scout.png) |
 
 ## Quickstart
 
-### 1. Run immediately in Demo Mode (no API key required)
+### 1. Run the demo (no API key)
 
 ```sh
 git clone https://github.com/icelab-research/content-marketing-app.git
@@ -42,7 +35,7 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-### 2. Connect to your own Ice Lab organization & AWS S3 bucket (Live SDK Mode)
+### 2. Use your own bucket
 
 1. Connect your private AWS S3 bucket in **Ice Lab Console → Organization Settings → Data connectors** (read-only IAM user with `s3:GetObject`, `s3:ListBucket`, and `s3:GetBucketLocation`).
 2. Copy `.env.example` to `.env` and add your API key:
@@ -124,25 +117,20 @@ await client.createMonitor({
 
 ```text
 src/
-  routes/
-    __root.tsx           # TanStack Start document shell & typography
-    index.tsx            # 4-stage content-marketing workbench
-  server/
-    icelab-sdk.ts        # @ice-lab/media client wrapper (server-only)
-    workflow.ts          # TanStack Start createServerFn handlers
-    demo-catalog.ts      # Curated royalty-free Mixkit clips & brief scorer
+  routes/index.tsx         # the page, and all of its state
   components/
-    TopBar.tsx           # Navigation tabs, S3 bucket pill, Demo/Live switch
-    BriefSearchPanel.tsx # Campaign brief composer, ranked hits, video stage, Ask Video
-    S3BucketPanel.tsx    # Connected bucket summary & zero-copy external_readonly ingest
-    ReviewCardPanel.tsx  # Exported MP4 rough cuts + Slack / WhatsApp review card
-    UgcScoutPanel.tsx    # Always-on monitors + matched S3 upload feed
-    SdkTraceDrawer.tsx   # Native <dialog> slide-over trace of live SDK snippets
-docs/
-  screenshots/           # Verified desktop & mobile screenshots
-  aws-s3-content-marketing.mdx  # Ready-to-drop docs.icelab.sh sub-page draft
-scripts/
-  verify-and-screenshot.mjs     # Headless Playwright E2E + screenshot capture
+    Hero.tsx               # search box and ideas to try
+    ClipCard.tsx           # one match, plays only the matched seconds
+    SendCard.tsx           # picked clips, caption, copy message
+    BucketCard.tsx         # videos in the bucket
+    LookoutCard.tsx        # monitors and the latest match
+    CodeDrawer.tsx         # the SDK call behind each click
+    BucketBuddy.tsx        # the mascot
+  server/
+    icelab-sdk.ts          # @ice-lab/media client (server only)
+    workflow.ts            # server functions the page calls
+    demo-catalog.ts        # demo videos and demo search
+  styles.css               # colors, type and shadows
 ```
 
 ## Verification
@@ -151,7 +139,7 @@ scripts/
 pnpm typecheck
 pnpm build
 pnpm dev &
-APP_URL=http://127.0.0.1:3000 node scripts/verify-and-screenshot.mjs
+node scripts/verify-and-screenshot.mjs
 ```
 
 ## Media attribution

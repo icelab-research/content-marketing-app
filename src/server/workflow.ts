@@ -61,7 +61,7 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
     if (effectiveMode === "demo" || !liveConfig) {
       const trace = makeTrace({
         step: "connections",
-        label: "Verify connected AWS S3 bucket",
+        label: "Check the bucket",
         method: "GET",
         endpoint: "/api/v1/storage/connections",
         duration_ms: Math.max(18, Date.now() - t0),
@@ -156,7 +156,7 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
 
       const trace = makeTrace({
         step: "connections",
-        label: "Verify connected AWS S3 bucket",
+        label: "Check the bucket",
         method: "GET",
         endpoint: "/api/v1/storage/connections",
         duration_ms: Date.now() - t0,
@@ -226,7 +226,7 @@ const task = await client.pollTask(task_id, { intervalMs: 2_000 });`;
       });
       const trace = makeTrace({
         step: "ingest",
-        label: `Zero-copy S3 ingest (${data.asset_id})`,
+        label: "Add a video",
         method: "POST",
         endpoint: "/api/v1/ingest",
         duration_ms: Date.now() - t0,
@@ -254,7 +254,7 @@ const task = await client.pollTask(task_id, { intervalMs: 2_000 });`;
       status: "ready",
       trace: makeTrace({
         step: "ingest",
-        label: `Zero-copy S3 ingest (${data.asset_id})`,
+        label: "Add a video",
         method: "POST",
         endpoint: "/api/v1/ingest",
         duration_ms: Math.max(42, Date.now() - t0),
@@ -337,7 +337,7 @@ export const searchBriefFn = createServerFn({ method: "POST" })
           took_ms: res.took_ms ?? Date.now() - t0,
           trace: makeTrace({
             step: "search",
-            label: `Brief search (${hits.length} hits)`,
+            label: "Find clips",
             method: "POST",
             endpoint: "/api/v1/search",
             duration_ms: Date.now() - t0,
@@ -366,7 +366,7 @@ export const searchBriefFn = createServerFn({ method: "POST" })
         took_ms: tookMs,
         trace: makeTrace({
           step: "search",
-          label: `Brief search (${results.length} hits)`,
+          label: "Find clips",
           method: "POST",
           endpoint: "/api/v1/search",
           duration_ms: tookMs,
@@ -431,14 +431,13 @@ export const askAssetFn = createServerFn({ method: "POST" })
           asked.text ||
           "Cited moments returned by Ice Lab (enable a reasoning model on your API host for written summaries).",
         moments: asked.moments,
-        suggested_hook: asked.moments[0]?.quote?.text ?? data.question,
-        suggested_caption: asked.text || data.question,
+        suggested_caption: asked.text || (asked.moments[0]?.quote?.text ?? ""),
       };
       return {
         result,
         trace: makeTrace({
           step: "ask",
-          label: `Ask video (${data.asset.asset_id})`,
+          label: "Write a caption",
           method: "POST",
           endpoint: `/api/v1/assets/${data.asset.asset_id}/ask`,
           duration_ms: Date.now() - t0,
@@ -458,7 +457,7 @@ export const askAssetFn = createServerFn({ method: "POST" })
       result,
       trace: makeTrace({
         step: "ask",
-        label: `Ask video (${data.asset.asset_id})`,
+        label: "Write a caption",
         method: "POST",
         endpoint: `/api/v1/assets/${data.asset.asset_id}/ask`,
         duration_ms: Math.max(92, Date.now() - t0),
@@ -518,7 +517,7 @@ export const exportClipFn = createServerFn({ method: "POST" })
         clip,
         trace: makeTrace({
           step: "clip",
-          label: `Cut MP4 clip (${cut.asset_id})`,
+          label: "Cut a clip",
           method: "POST",
           endpoint: "/api/v1/clips",
           duration_ms: Date.now() - t0,
@@ -554,7 +553,7 @@ export const exportClipFn = createServerFn({ method: "POST" })
       clip,
       trace: makeTrace({
         step: "clip",
-        label: `Cut MP4 clip (${data.hit.asset_id})`,
+        label: "Cut a clip",
         method: "POST",
         endpoint: "/api/v1/clips",
         duration_ms: Math.max(64, Date.now() - t0),
@@ -621,7 +620,7 @@ export const createMonitorFn = createServerFn({ method: "POST" })
         monitor,
         trace: makeTrace({
           step: "monitor",
-          label: `Create monitor (${cleanSlug})`,
+          label: "Start a lookout",
           method: "POST",
           endpoint: "/api/v1/monitors",
           duration_ms: Date.now() - t0,
@@ -647,7 +646,7 @@ export const createMonitorFn = createServerFn({ method: "POST" })
       monitor,
       trace: makeTrace({
         step: "monitor",
-        label: `Create monitor (${cleanSlug})`,
+        label: "Start a lookout",
         method: "POST",
         endpoint: "/api/v1/monitors",
         duration_ms: Math.max(28, Date.now() - t0),
@@ -678,7 +677,7 @@ export const toggleMonitorFn = createServerFn({ method: "POST" })
         enabled: updated.enabled,
         trace: makeTrace({
           step: "monitor",
-          label: `${data.enabled ? "Resume" : "Pause"} monitor`,
+          label: data.enabled ? "Resume a lookout" : "Pause a lookout",
           method: "PATCH",
           endpoint: `/api/v1/monitors/${data.monitor_id}`,
           duration_ms: Date.now() - t0,
@@ -693,7 +692,7 @@ export const toggleMonitorFn = createServerFn({ method: "POST" })
       enabled: data.enabled,
       trace: makeTrace({
         step: "monitor",
-        label: `${data.enabled ? "Resume" : "Pause"} monitor`,
+        label: data.enabled ? "Resume a lookout" : "Pause a lookout",
         method: "PATCH",
         endpoint: `/api/v1/monitors/${data.monitor_id}`,
         duration_ms: Math.max(20, Date.now() - t0),
@@ -717,18 +716,29 @@ export const simulateIncomingS3UploadFn = createServerFn({ method: "POST" })
       data,
     }): Promise<{
       asset: S3ShootAsset;
-      event: UgcMonitorEvent;
+      event: UgcMonitorEvent | null;
       trace: SdkTraceEntry;
     }> => {
       const t0 = Date.now();
-      const targetMonitor =
-        data.activeMonitors.find((m) => m.enabled) ?? INITIAL_DEMO_MONITORS[2]!;
+      // the new video is checked against each lookout with the same demo search
+      const matched = data.activeMonitors.find(
+        (m) =>
+          m.enabled &&
+          searchDemoMoments({
+            query: m.text,
+            indexedAssetIds: [INCOMING_DEMO_ASSET.asset_id],
+            modalities: ["video", "transcript"],
+            threshold: m.threshold,
+            assets: [INCOMING_DEMO_ASSET],
+          }).length > 0,
+      );
+      const targetMonitor = matched ?? data.activeMonitors[0] ?? INITIAL_DEMO_MONITORS[0]!;
       const now = new Date().toISOString();
       const asset: S3ShootAsset = {
         ...INCOMING_DEMO_ASSET,
         indexed_at: now,
       };
-      const event: UgcMonitorEvent = {
+      const match: UgcMonitorEvent = {
         id: `evt_${Math.random().toString(36).slice(2, 9)}`,
         monitor_id: targetMonitor.id,
         monitor_slug: targetMonitor.slug,
@@ -744,13 +754,14 @@ export const simulateIncomingS3UploadFn = createServerFn({ method: "POST" })
         thumbnail_url: asset.thumbnail_url,
         playback_url: asset.playback_url,
         transcript_snippet:
-          "Three weeks in and this is the only bottle still sitting on my sink—link is in the pin.",
+          "Three weeks in and this is the only bottle still sitting on my sink, link is in the pin.",
         webhook_sent: true,
         created_at: now,
       };
+      const event = matched ? match : null;
       const trace = makeTrace({
         step: "monitor",
-        label: `Poll matched events (${targetMonitor.slug})`,
+        label: "See what was spotted",
         method: "GET",
         endpoint: `/api/v1/monitors/${targetMonitor.id}/events?matched_only=true`,
         duration_ms: Math.max(32, Date.now() - t0),
@@ -759,7 +770,7 @@ export const simulateIncomingS3UploadFn = createServerFn({ method: "POST" })
   matched_only: true,
   limit: 20,
 });`,
-        response_preview: previewJson({ items: [event], total: 1 }),
+        response_preview: previewJson({ items: event ? [event] : [], total: event ? 1 : 0 }),
       });
       return { asset, event, trace };
     },

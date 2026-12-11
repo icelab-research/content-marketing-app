@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/space-grotesk':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@ice-lab/media':
         specifier: ^0.5.0
         version: 0.5.0
@@ -283,6 +286,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/space-grotesk@5.3.1':
+    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
 
   '@ice-lab/media@0.5.0':
     resolution: {integrity: sha512-vtFTwfsRLaV8FDBH6V3FuXAnXhoNVu+iQsdmAyd2wYHX++p8elkpkx3EJGtmEQCOi52e2zudkM099HLORReFFw==}
@@ -1456,6 +1462,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/space-grotesk@5.3.1': {}
 
   '@ice-lab/media@0.5.0': {}
 

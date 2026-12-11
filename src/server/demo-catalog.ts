@@ -19,24 +19,9 @@ export const DEMO_CONNECTION: StorageConnectionView = {
 };
 
 export const CAMPAIGN_BRIEF_PRESETS = [
-  {
-    id: "tiktok-unboxing-hook",
-    label: "15s TikTok launch hook: unboxing reaction + product close-up",
-    query: "15s TikTok launch hook showing unboxing reaction and product close-up",
-    channel: "TikTok · Paid Social",
-  },
-  {
-    id: "morning-routine-glow",
-    label: "Morning skincare routine: cream application + mirror glow",
-    query: "creator applying moisturizing skincare cream in warm daylight with glow reaction",
-    channel: "Instagram Reels · Organic",
-  },
-  {
-    id: "pain-point-before-after",
-    label: "Pain-point opener: mirror check + studio kit payoff",
-    query: "frustrated mirror check pain point followed by skincare kit flat lay and demo",
-    channel: "Meta Ads · Hook Test",
-  },
+  { id: "unboxing", label: "Opening the box", query: "unboxing reaction and product close-up" },
+  { id: "morning", label: "Morning glow", query: "applying cream in morning light" },
+  { id: "product", label: "Just the product", query: "product close-up in the studio" },
 ] as const;
 
 /**
@@ -49,8 +34,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "maya-moisturizer-demo",
     bucket_key: "ugc/2026-q4/maya-moisturizer-phone-demo.mp4",
     filename: "maya-moisturizer-phone-demo.mp4",
-    title: "Maya — Smartphone moisturizer demo",
-    creator: "Maya Chen (@mayaglows)",
+    title: "Moisturizer test",
+    creator: "Maya",
     shoot_label: "Creator UGC · Batch 14",
     duration_ms: 9092,
     size_bytes: 2804389,
@@ -66,8 +51,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "unboxing-reaction-01",
     bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
     filename: "couple-package-unboxing-reaction.mp4",
-    title: "Tessa & Leo — First-open package reaction",
-    creator: "Tessa & Leo (@dailyunbox)",
+    title: "The first open",
+    creator: "Tessa and Leo",
     shoot_label: "Creator UGC · Batch 14",
     duration_ms: 13346,
     size_bytes: 4652051,
@@ -83,8 +68,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "claire-morning-cream",
     bucket_key: "ugc/2026-q4/claire-morning-cream-application.mp4",
     filename: "claire-morning-cream-application.mp4",
-    title: "Claire — Morning barrier cream application",
-    creator: "Claire Moreau (@claireskin)",
+    title: "Morning cream",
+    creator: "Claire",
     shoot_label: "Creator UGC · Batch 13",
     duration_ms: 24520,
     size_bytes: 7669909,
@@ -100,8 +85,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "studio-flatlay-kit",
     bucket_key: "ugc/2026-q4/studio-flatlay-launch-kit.mp4",
     filename: "studio-flatlay-launch-kit.mp4",
-    title: "Studio B — Q4 launch kit product flat-lay",
-    creator: "Solis In-House Studio",
+    title: "The whole kit",
+    creator: "Solis studio",
     shoot_label: "Studio Shoot · Packshots",
     duration_ms: 11011,
     size_bytes: 3840627,
@@ -117,8 +102,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "nina-mirror-hook",
     bucket_key: "ugc/2026-q4/nina-mirror-pain-point-hook.mp4",
     filename: "nina-mirror-pain-point-hook.mp4",
-    title: "Nina — Bathroom mirror before-state hook",
-    creator: "Nina Patel (@ninadaily)",
+    title: "Mirror check",
+    creator: "Nina",
     shoot_label: "Creator UGC · Batch 15 (new in S3)",
     duration_ms: 38538,
     size_bytes: 11971928,
@@ -133,8 +118,8 @@ export const DEMO_ASSETS: S3ShootAsset[] = [
     asset_id: "studio-kit-brushes",
     bucket_key: "ugc/2026-q4/studio-kit-unboxing-tabletop.mp4",
     filename: "studio-kit-unboxing-tabletop.mp4",
-    title: "Studio B — Tabletop applicator & kit reveal",
-    creator: "Solis In-House Studio",
+    title: "Brushes, up close",
+    creator: "Solis studio",
     shoot_label: "Studio Shoot · Packshots (new in S3)",
     duration_ms: 7007,
     size_bytes: 2313201,
@@ -151,8 +136,8 @@ export const INCOMING_DEMO_ASSET: S3ShootAsset = {
   asset_id: "devon-creator-reel",
   bucket_key: "ugc/2026-q4/devon-vertical-creator-review.mp4",
   filename: "devon-vertical-creator-review.mp4",
-  title: "Devon — 9:16 vertical studio review & CTA",
-  creator: "Devon Brooks (@devonreviews)",
+  title: "Three weeks in",
+  creator: "Devon",
   shoot_label: "Creator UGC · Fresh S3 Drop",
   duration_ms: 20020,
   size_bytes: 7040640,
@@ -184,7 +169,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 8500,
     match_type: "visual",
     visual_note: "Hands lift lid off shipping box; immediate eyebrow-raise reaction as product is pulled out.",
-    transcript_snippet: "Wait, look at the packaging—okay, I actually did not expect it to feel this heavy.",
+    transcript_snippet: "Okay wait, I didn't expect it to feel this heavy.",
     keywords: ["unboxing", "reaction", "box", "package", "tiktok", "hook", "launch", "surprise", "15s", "first"],
     base_score: 0.94,
   },
@@ -194,7 +179,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 7000,
     match_type: "visual",
     visual_note: "Slow overhead pan across frosted bottles and cosmetic kit in crisp daylight.",
-    transcript_snippet: "Here is everything inside the Q4 Barrier Kit—cleanser, cloud cream, and daily mineral tint.",
+    transcript_snippet: "Here's the whole kit: cleanser, cream and tint.",
     screen_text: "SOLIS Q4 KIT",
     keywords: ["product", "close-up", "closeup", "flat", "lay", "bottle", "kit", "studio", "launch", "tiktok", "b-roll", "packshot"],
     base_score: 0.91,
@@ -205,7 +190,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 7500,
     match_type: "transcript",
     visual_note: "Creator holds moisturizer toward smartphone rig and taps texture onto cheek.",
-    transcript_snippet: "If your moisturizer pills under SPF, watch how fast this sinks in—zero sticky finish.",
+    transcript_snippet: "If your moisturizer pills under SPF, watch how fast this sinks in.",
     keywords: ["moisturizer", "skincare", "product", "demo", "tiktok", "hook", "creator", "phone", "cream", "texture", "spf", "launch"],
     base_score: 0.89,
   },
@@ -215,7 +200,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 13500,
     match_type: "visual",
     visual_note: "Warm window-lit close-up applying hydrating cream evenly across cheeks with visible dewy finish.",
-    transcript_snippet: "Day seven of testing the Solis barrier cream every morning—my dry patches are completely gone.",
+    transcript_snippet: "Day seven of testing the Solis barrier cream every morning, my dry patches are completely gone.",
     keywords: ["cream", "applying", "morning", "routine", "glow", "skincare", "daylight", "texture", "face", "close-up", "dewy"],
     base_score: 0.88,
   },
@@ -245,7 +230,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 6200,
     match_type: "visual",
     visual_note: "Crisp tabletop close-up arranging beauty brushes and kit accessories in clean studio frame.",
-    transcript_snippet: "Unpacking the full travel kit takes ten seconds—every brush snaps into the magnetic tray.",
+    transcript_snippet: "Unpacking the full travel kit takes ten seconds, every brush snaps into the magnetic tray.",
     keywords: ["unboxing", "tabletop", "kit", "brush", "brushes", "close-up", "closeup", "studio", "setup", "accessories"],
     base_score: 0.85,
   },
@@ -255,7 +240,7 @@ const DEMO_MOMENTS: DemoMomentFixture[] = [
     end_ms: 11500,
     match_type: "transcript",
     visual_note: "Vertical 9:16 creator speaking directly to lens in home studio with energetic hand gesture.",
-    transcript_snippet: "Three weeks in and this is the only bottle still sitting on my sink—link is in the pin.",
+    transcript_snippet: "Three weeks in and this is the only bottle still sitting on my sink, link is in the pin.",
     keywords: ["review", "vertical", "creator", "testimonial", "tiktok", "reels", "cta", "hook", "discount", "studio"],
     base_score: 0.86,
   },
@@ -265,7 +250,7 @@ export const INITIAL_DEMO_MONITORS: UgcMonitor[] = [
   {
     id: "mon-unboxing-hook",
     slug: "unboxing-reaction-hook",
-    text: "creator opens package with genuine surprise reaction or product reveal",
+    text: "Someone opening the box",
     index: DEMO_INDEX,
     threshold: 0.72,
     enabled: true,
@@ -275,7 +260,7 @@ export const INITIAL_DEMO_MONITORS: UgcMonitor[] = [
   {
     id: "mon-texture-daylight",
     slug: "skincare-texture-daylight",
-    text: "close-up applying moisturizer or serum in natural morning light",
+    text: "Cream going on in daylight",
     index: DEMO_INDEX,
     threshold: 0.7,
     enabled: true,
@@ -285,7 +270,7 @@ export const INITIAL_DEMO_MONITORS: UgcMonitor[] = [
   {
     id: "mon-creator-cta",
     slug: "creator-testimonial-cta",
-    text: "vertical creator talking to camera recommending product or code",
+    text: "A creator recommending us",
     index: DEMO_INDEX,
     threshold: 0.68,
     enabled: true,
@@ -300,8 +285,8 @@ export const INITIAL_DEMO_EVENTS: UgcMonitorEvent[] = [
     monitor_id: "mon-unboxing-hook",
     monitor_slug: "unboxing-reaction-hook",
     asset_id: "unboxing-reaction-01",
-    title: "Tessa & Leo — First-open package reaction",
-    creator: "Tessa & Leo (@dailyunbox)",
+    title: "The first open",
+    creator: "Tessa and Leo",
     bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
     matched: true,
     score: 0.92,
@@ -310,7 +295,7 @@ export const INITIAL_DEMO_EVENTS: UgcMonitorEvent[] = [
     match_type: "visual",
     thumbnail_url: "https://assets.mixkit.co/videos/42122/42122-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/42122/42122-720.mp4",
-    transcript_snippet: "Wait, look at the packaging—okay, I actually did not expect it to feel this heavy.",
+    transcript_snippet: "Okay wait, I didn't expect it to feel this heavy.",
     webhook_sent: true,
     created_at: "2026-12-10T17:09:02Z",
   },
@@ -319,8 +304,8 @@ export const INITIAL_DEMO_EVENTS: UgcMonitorEvent[] = [
     monitor_id: "mon-texture-daylight",
     monitor_slug: "skincare-texture-daylight",
     asset_id: "claire-morning-cream",
-    title: "Claire — Morning barrier cream application",
-    creator: "Claire Moreau (@claireskin)",
+    title: "Morning cream",
+    creator: "Claire",
     bucket_key: "ugc/2026-q4/claire-morning-cream-application.mp4",
     matched: true,
     score: 0.89,
@@ -329,11 +314,13 @@ export const INITIAL_DEMO_EVENTS: UgcMonitorEvent[] = [
     match_type: "visual",
     thumbnail_url: "https://assets.mixkit.co/videos/33201/33201-thumb-720-0.jpg",
     playback_url: "https://assets.mixkit.co/videos/33201/33201-720.mp4",
-    transcript_snippet: "Day seven of testing the Solis barrier cream every morning—my dry patches are completely gone.",
+    transcript_snippet: "Day seven of testing the Solis barrier cream every morning, my dry patches are completely gone.",
     webhook_sent: true,
     created_at: "2026-12-10T16:54:38Z",
   },
 ];
+
+const STOPWORDS = new Set(["and", "the", "with", "for", "from", "that", "this", "who", "has", "any", "some", "someone"]);
 
 export function searchDemoMoments(params: {
   query: string;
@@ -346,7 +333,7 @@ export function searchDemoMoments(params: {
     .toLowerCase()
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/\s+/)
-    .filter((t) => t.length >= 2);
+    .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
 
   const assetMap = new Map(params.assets.map((a) => [a.asset_id, a]));
   const indexedSet = new Set(params.indexedAssetIds);
@@ -378,9 +365,10 @@ export function searchDemoMoments(params: {
       if (haystack.includes(token)) overlap += 1;
     }
 
-    const boost = tokens.length > 0 ? Math.min(0.14, (overlap / Math.max(3, tokens.length)) * 0.22) : 0;
-    const penalty = tokens.length > 0 && overlap === 0 ? 0.16 : 0;
-    const score = Math.max(0.52, Math.min(0.97, Number((m.base_score - 0.06 + boost - penalty).toFixed(2))));
+    if (overlap === 0) continue;
+
+    const boost = Math.min(0.14, (overlap / Math.max(3, tokens.length)) * 0.22);
+    const score = Math.max(0.52, Math.min(0.97, Number((m.base_score - 0.06 + boost).toFixed(2))));
 
     if (score < params.threshold) continue;
 
@@ -415,6 +403,16 @@ export function searchDemoMoments(params: {
   return scored.sort((a, b) => b.score - a.score);
 }
 
+const DEMO_CAPTIONS: Record<string, string> = {
+  "unboxing-reaction-01": "Nobody warned them it would feel this good to hold. The Q4 Barrier Kit is here.",
+  "claire-morning-cream": "Day seven, and the dry patches have left the building. Meet your new morning cream.",
+  "studio-flatlay-kit": "Cleanser, cream, tint. That's the whole routine, and it all fits in one kit.",
+  "nina-mirror-hook": "If your skin gives up by 2 PM every winter, this one's for you.",
+  "studio-kit-brushes": "Ten seconds to unpack, and every brush snaps right into place.",
+  "devon-creator-reel": "Three weeks in, and it's the only bottle still on the sink.",
+  "maya-moisturizer-demo": "Pills under your SPF? Watch how fast this one sinks in.",
+};
+
 export function buildDemoAskResult(asset: S3ShootAsset, question: string): AskVideoResult {
   const assetMoments = DEMO_MOMENTS.filter((m) => m.asset_id === asset.asset_id);
   const picked = assetMoments.length > 0 ? assetMoments : [
@@ -447,18 +445,7 @@ export function buildDemoAskResult(asset: S3ShootAsset, question: string): AskVi
     return `0:${String(s).padStart(2, "0")}`;
   };
 
-  const suggestedHook =
-    asset.asset_id === "unboxing-reaction-01"
-      ? "“Wait—I did not expect a skincare drop to feel this weighty.”"
-      : asset.asset_id === "claire-morning-cream"
-        ? "“Day 7 of Solis Barrier Cream—watch what happens in direct morning light.”"
-        : asset.asset_id === "studio-flatlay-kit"
-          ? "“Everything inside the Q4 Barrier Kit in 6 seconds flat.”"
-          : asset.asset_id === "nina-mirror-hook"
-            ? "“If your skin flakes by 2 PM every winter, stop layering five serums.”"
-            : "“If your moisturizer pills under SPF, watch this 7-second test.”";
-
-  const suggestedCaption = `${suggestedHook.replace(/[“”]/g, "")} Cut directly from ${asset.creator.split(" (")[0]}'s raw S3 take (${fmt(first.start_ms)}–${fmt(first.end_ms)}) — zero re-uploads. Shop the Q4 Barrier Kit at solisgoods.co.`;
+  const suggestedCaption = DEMO_CAPTIONS[asset.asset_id] ?? DEMO_CAPTIONS["maya-moisturizer-demo"]!;
 
   const answerText = [
     `Grounded cut recommendation for "${question}":`,
@@ -472,7 +459,6 @@ export function buildDemoAskResult(asset: S3ShootAsset, question: string): AskVi
     summary_status: "on",
     answer_text: answerText,
     moments,
-    suggested_hook: suggestedHook,
     suggested_caption: suggestedCaption,
   };
 }
