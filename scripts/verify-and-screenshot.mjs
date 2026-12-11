@@ -55,6 +55,7 @@ await page.getByRole("heading", { name: "No luck this time" }).waitFor();
 await search.fill("opening the parcel");
 await button("Find clips").click();
 await page.getByRole("heading", { name: "No luck this time" }).waitFor(); // that one is claire's
+await page.locator('[aria-label="Ideas to try"] button[aria-disabled="false"]').first().waitFor();
 await button("the finished hair").focus();
 await page.keyboard.press("Enter");
 // the idea keeps keyboard focus while the search runs
