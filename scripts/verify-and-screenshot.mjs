@@ -99,13 +99,7 @@ await button("Pretend a new video just landed").click();
 await button(/^Use: Three weeks in/).waitFor();
 await shoot(lookout, "04-ugc-scout.png");
 
-// code drawer
-await page.evaluate(() => scrollTo(0, 0));
-await button("See the code").click();
-await page.getByRole("heading", { name: "The code behind it" }).waitFor();
-await shoot(page, "05-sdk-trace-drawer.png");
-await page.keyboard.press("Escape");
-await page.getByRole("dialog").waitFor({ state: "hidden" });
+assert.match(await page.getByRole("link", { name: "See the code" }).getAttribute("href"), /^https:\/\/github\.com\//);
 
 for (const width of [1024, 768, 390, 320]) {
   await page.setViewportSize({ width, height: 844 });
@@ -113,8 +107,8 @@ for (const width of [1024, 768, 390, 320]) {
 }
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(BASE_URL, { waitUntil: "networkidle" });
-await shoot(page, "06-mobile-campaign-brief.png");
+await shoot(page, "05-mobile-campaign-brief.png");
 
 await browser.close();
 assert.deepEqual(problems, [], "the browser reported errors");
-console.log("All checks passed. 6 screenshots saved to docs/screenshots/");
+console.log("All checks passed. 5 screenshots saved to docs/screenshots/");

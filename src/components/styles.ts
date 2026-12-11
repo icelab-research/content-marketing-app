@@ -7,11 +7,11 @@ const pill = [
 /** the main action: mint, with a hard shadow it presses into. */
 export const buttonStyles = [
   pill,
-  "bg-mint shadow-pop enabled:hover:-translate-0.5 enabled:hover:shadow-pop-lg",
-  "enabled:active:translate-0.75 enabled:active:shadow-none",
+  "bg-mint shadow-pop not-disabled:hover:-translate-0.5 not-disabled:hover:shadow-pop-lg",
+  "not-disabled:active:translate-0.75 not-disabled:active:shadow-none",
 ].join(" ");
 
 /** everything else: a flat white pill. */
-export const quietButtonStyles = `${pill} bg-surface enabled:hover:bg-canvas-deep`;
+export const quietButtonStyles = `${pill} bg-surface not-disabled:hover:bg-canvas-deep`;
 
 export const cardStyles = "rounded-card border-2 border-ink bg-surface";

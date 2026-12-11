@@ -5,7 +5,6 @@ import { Code } from "lucide-react";
 import { BucketCard } from "../components/BucketCard";
 import { BucketMark } from "../components/BucketBuddy";
 import { ClipCard } from "../components/ClipCard";
-import { CodeDrawer } from "../components/CodeDrawer";
 import { Hero } from "../components/Hero";
 import { LookoutCard } from "../components/LookoutCard";
 import { SendCard } from "../components/SendCard";
@@ -21,8 +20,9 @@ import {
   simulateIncomingS3UploadFn,
   toggleMonitorFn,
 } from "../server/workflow";
-import type { ExportedClip, MomentHit, S3ShootAsset, SdkTraceEntry, UgcMonitor, UgcMonitorEvent } from "../shared/types";
+import type { ExportedClip, MomentHit, S3ShootAsset, UgcMonitor, UgcMonitorEvent } from "../shared/types";
 
+const REPO_URL = "https://github.com/icelab-research/content-marketing-app";
 const FIRST_QUERY = CAMPAIGN_BRIEF_PRESETS[0].query;
 const FIRST_PAGE = 3;
 const MODALITIES: Array<"video" | "transcript"> = ["video", "transcript"];
@@ -81,8 +81,6 @@ function StudioPage() {
   const [assets, setAssets] = useState(workspace.assets);
   const [monitors, setMonitors] = useState(workspace.monitors);
   const [events, setEvents] = useState(workspace.monitor_events);
-  const [traces, setTraces] = useState(workspace.traces);
-  const [codeOpen, setCodeOpen] = useState(false);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const clipList = useRef<HTMLUListElement>(null);
   const [notice, setNotice] = useState<{ text: string; isError?: boolean } | null>(
@@ -96,8 +94,8 @@ function StudioPage() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  /** runs one sdk call: marks it busy, records its code, and shows what went wrong. */
-  async function run<T extends { trace: SdkTraceEntry }>(
+  /** runs one sdk call: marks it busy and shows what went wrong. */
+  async function run<T>(
     name: string,
     call: () => Promise<T>,
     onDone: (result: T) => void,
@@ -106,7 +104,6 @@ function StudioPage() {
     setNotice(null);
     try {
       const result = await call();
-      setTraces((all) => [result.trace, ...all].slice(0, 30));
       onDone(result);
       return true;
     } catch (error) {
@@ -267,12 +264,12 @@ function StudioPage() {
           <BucketMark />
           solis studio
         </p>
-        <button type="button" onClick={() => setCodeOpen(true)} className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}>
+        <a href={REPO_URL} className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}>
           <Code size={18} strokeWidth={2.75} aria-hidden="true" />
           <span>
             <span className="max-[359px]:sr-only">See the </span>code
           </span>
-        </button>
+        </a>
       </header>
 
       <main className="grid grid-cols-1 gap-[clamp(56px,7vw,96px)] pb-[clamp(56px,7vw,96px)]">
@@ -344,16 +341,10 @@ function StudioPage() {
         </div>
       </main>
 
-      <footer className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t-2 border-ink px-gutter py-8 text-[16px]">
+      <footer className="border-t-2 border-ink px-gutter py-8 text-[16px]">
         <p className="text-muted">
           {isDemo ? "Solis is a made-up brand. The names and quotes are made up too." : "Built with Ice Lab."}
         </p>
-        <a
-          href="https://github.com/icelab-research/content-marketing-app"
-          className="py-2 underline underline-offset-[5px] hover:text-violet"
-        >
-          Get this app on GitHub
-        </a>
       </footer>
 
       <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-5 z-10 flex justify-center">
@@ -372,8 +363,6 @@ function StudioPage() {
           </p>
         )}
       </div>
-
-      <CodeDrawer open={codeOpen} onClose={() => setCodeOpen(false)} traces={traces} />
     </>
   );
 }

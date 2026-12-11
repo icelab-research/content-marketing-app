@@ -123,19 +123,6 @@ export type UgcMonitorEvent = {
   created_at: string;
 };
 
-export type SdkTraceEntry = {
-  id: string;
-  timestamp: string;
-  step: "connections" | "ingest" | "search" | "ask" | "clip" | "monitor";
-  label: string;
-  method: "GET" | "POST" | "PATCH" | "DELETE";
-  endpoint: string;
-  duration_ms: number;
-  mode: RuntimeMode;
-  code_snippet: string;
-  response_preview: string;
-};
-
 export type WorkspaceBootstrap = {
   live_configured: boolean;
   default_mode: RuntimeMode;
@@ -145,6 +132,5 @@ export type WorkspaceBootstrap = {
   assets: S3ShootAsset[];
   monitors: UgcMonitor[];
   monitor_events: UgcMonitorEvent[];
-  traces: SdkTraceEntry[];
   warning?: string;
 };

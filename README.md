@@ -4,6 +4,8 @@ Describe the shot, get the clip. An example app built on [Ice Lab](https://icela
 
 Built with TanStack Start, React 19, TypeScript and [`@ice-lab/media`](https://www.npmjs.com/package/@ice-lab/media). It runs without an API key on a few royalty-free demo videos.
 
+**[Try the demo](https://content-marketing-app.lois-z.workers.dev)**
+
 ![The home page: a search box and a friendly bucket](./docs/screenshots/01-campaign-brief.png)
 
 ## What it does
@@ -16,7 +18,7 @@ Built with TanStack Start, React 19, TypeScript and [`@ice-lab/media`](https://w
 | **Your bucket** reads videos where they are, without copying them | `GET /api/v1/storage/connections`, `POST /api/v1/ingest` with `storage_mode: "external_readonly"` |
 | **On the lookout** checks every new video for the things you list | `/api/v1/monitors` |
 
-Click **See the code** in the app to see the SDK call behind each thing you just did.
+Each of these is one server function in [`src/server/workflow.ts`](./src/server/workflow.ts).
 
 | Send it to the team | On the lookout |
 |---|---|
@@ -124,7 +126,6 @@ src/
     SendCard.tsx           # picked clips, caption, copy message
     BucketCard.tsx         # videos in the bucket
     LookoutCard.tsx        # monitors and the latest match
-    CodeDrawer.tsx         # the SDK call behind each click
     BucketBuddy.tsx        # the mascot
   server/
     icelab-sdk.ts          # @ice-lab/media client (server only)
@@ -132,6 +133,15 @@ src/
     demo-catalog.ts        # demo videos and demo search
   styles.css               # colors, type and shadows
 ```
+
+## Deploy to Cloudflare
+
+```sh
+pnpm exec wrangler login
+pnpm run deploy
+```
+
+Without an API key the site runs on the demo videos. If you add one with `wrangler secret put ICELAB_API_KEY`, put a login in front first: anyone who can open the site can spend your credits.
 
 ## Verification
 

@@ -5,7 +5,6 @@ import type {
   MomentHit,
   RuntimeMode,
   S3ShootAsset,
-  SdkTraceEntry,
   UgcMonitor,
   UgcMonitorEvent,
   WorkspaceBootstrap,
@@ -29,21 +28,6 @@ import {
   readLiveSdkConfig,
 } from "./icelab-sdk";
 
-function makeTrace(
-  input: Omit<SdkTraceEntry, "id" | "timestamp">,
-): SdkTraceEntry {
-  return {
-    ...input,
-    id: `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-    timestamp: new Date().toISOString(),
-  };
-}
-
-function previewJson(value: unknown): string {
-  const text = JSON.stringify(value, null, 2);
-  return text.length > 900 ? `${text.slice(0, 900)}\n  // ...` : text;
-}
-
 export const getWorkspaceStateFn = createServerFn({ method: "GET" })
   .validator((data?: { mode?: RuntimeMode }) => data ?? {})
   .handler(async ({ data }): Promise<WorkspaceBootstrap> => {
@@ -57,19 +41,7 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
             ? "live"
             : "demo";
 
-    const t0 = Date.now();
     if (effectiveMode === "demo" || !liveConfig) {
-      const trace = makeTrace({
-        step: "connections",
-        label: "Check the bucket",
-        method: "GET",
-        endpoint: "/api/v1/storage/connections",
-        duration_ms: Math.max(18, Date.now() - t0),
-        mode: "demo",
-        code_snippet: `const { connections } = await client.listStorageConnections();
-// → s3://solis-raw-shoots/ugc/2026-q4 (external_readonly)`,
-        response_preview: previewJson({ connections: [DEMO_CONNECTION] }),
-      });
       return {
         live_configured: Boolean(liveConfig),
         default_mode: "demo",
@@ -79,7 +51,6 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
         assets: DEMO_ASSETS,
         monitors: INITIAL_DEMO_MONITORS,
         monitor_events: INITIAL_DEMO_EVENTS,
-        traces: [trace],
       };
     }
 
@@ -154,17 +125,6 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
         }),
       );
 
-      const trace = makeTrace({
-        step: "connections",
-        label: "Check the bucket",
-        method: "GET",
-        endpoint: "/api/v1/storage/connections",
-        duration_ms: Date.now() - t0,
-        mode: "live",
-        code_snippet: `const { connections } = await client.listStorageConnections();`,
-        response_preview: previewJson(connResp),
-      });
-
       return {
         live_configured: true,
         default_mode: "live",
@@ -174,7 +134,6 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
         assets,
         monitors,
         monitor_events: eventPages.flat(),
-        traces: [trace],
         warning: connection
           ? undefined
           : "Connected to Ice Lab API, but no external S3 bucket is linked yet. Link one in Console → Organization Settings → Data connectors.",
@@ -189,7 +148,6 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
         assets: DEMO_ASSETS,
         monitors: INITIAL_DEMO_MONITORS,
         monitor_events: INITIAL_DEMO_EVENTS,
-        traces: [],
         warning: `Could not reach live Ice Lab API (${error instanceof Error ? error.message : "unknown error"}). Showing Demo Mode.`,
       };
     }
@@ -205,17 +163,7 @@ export const ingestS3ObjectFn = createServerFn({ method: "POST" })
       tags?: string[];
     }) => data,
   )
-  .handler(async ({ data }): Promise<{ task_id: string; status: "ready" | "indexing" | "pending"; trace: SdkTraceEntry }> => {
-    const t0 = Date.now();
-    const codeSnippet = `const { task_id } = await client.ingest({
-  source: "s3",
-  bucket_key: ${JSON.stringify(data.bucket_key)},
-  storage_mode: "external_readonly",
-  asset_id: ${JSON.stringify(data.asset_id)},
-  index: ${JSON.stringify(data.index)},${data.tags?.length ? `\n  tags: ${JSON.stringify(data.tags)},` : ""}
-});
-const task = await client.pollTask(task_id, { intervalMs: 2_000 });`;
-
+  .handler(async ({ data }): Promise<{ task_id: string; status: "ready" | "indexing" | "pending" }> => {
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
       const ingest = await ingestExternalS3Object(liveConfig, {
@@ -224,44 +172,16 @@ const task = await client.pollTask(task_id, { intervalMs: 2_000 });`;
         index: data.index,
         tags: data.tags,
       });
-      const trace = makeTrace({
-        step: "ingest",
-        label: "Add a video",
-        method: "POST",
-        endpoint: "/api/v1/ingest",
-        duration_ms: Date.now() - t0,
-        mode: "live",
-        code_snippet: codeSnippet,
-        response_preview: previewJson(ingest),
-      });
       return {
         task_id: ingest.task_id,
         status: ingest.status === "ready" ? "ready" : "indexing",
-        trace,
       };
     }
 
-    // Demo mode: simulate crisp zero-copy ingest response
     const taskId = `task_${Math.random().toString(36).slice(2, 10)}`;
-    const response = {
-      asset_id: data.asset_id,
-      task_id: taskId,
-      status: "ready" as const,
-      storage_mode: "external_readonly",
-    };
     return {
       task_id: taskId,
       status: "ready",
-      trace: makeTrace({
-        step: "ingest",
-        label: "Add a video",
-        method: "POST",
-        endpoint: "/api/v1/ingest",
-        duration_ms: Math.max(42, Date.now() - t0),
-        mode: "demo",
-        code_snippet: codeSnippet,
-        response_preview: previewJson(response),
-      }),
     };
   });
 
@@ -278,20 +198,8 @@ export const searchBriefFn = createServerFn({ method: "POST" })
     }) => data,
   )
   .handler(
-    async ({ data }): Promise<{ results: MomentHit[]; took_ms: number; trace: SdkTraceEntry }> => {
+    async ({ data }): Promise<{ results: MomentHit[]; took_ms: number }> => {
       const t0 = Date.now();
-      const idempotencyKey = crypto.randomUUID();
-      const codeSnippet = `const { results, took_ms } = await client.search(
-  {
-    query: ${JSON.stringify(data.query)},
-    index: ${JSON.stringify(data.index)},
-    types: ${JSON.stringify(data.modalities)},
-    threshold: ${data.threshold},
-    limit: 12,
-  },
-  { idempotencyKey: ${JSON.stringify(idempotencyKey)} },
-);`;
-
       const liveConfig = readLiveSdkConfig();
       if (data.mode === "live" && liveConfig) {
         const client = createIceLabClient(liveConfig);
@@ -335,21 +243,6 @@ export const searchBriefFn = createServerFn({ method: "POST" })
         return {
           results: hits,
           took_ms: res.took_ms ?? Date.now() - t0,
-          trace: makeTrace({
-            step: "search",
-            label: "Find clips",
-            method: "POST",
-            endpoint: "/api/v1/search",
-            duration_ms: Date.now() - t0,
-            mode: "live",
-            code_snippet: codeSnippet,
-            response_preview: previewJson({
-              search_query_id: res.search_query_id,
-              took_ms: res.took_ms,
-              result_count: hits.length,
-              top_hit: hits[0] ?? null,
-            }),
-          }),
         };
       }
 
@@ -364,29 +257,6 @@ export const searchBriefFn = createServerFn({ method: "POST" })
       return {
         results,
         took_ms: tookMs,
-        trace: makeTrace({
-          step: "search",
-          label: "Find clips",
-          method: "POST",
-          endpoint: "/api/v1/search",
-          duration_ms: tookMs,
-          mode: "demo",
-          code_snippet: codeSnippet,
-          response_preview: previewJson({
-            search_query_id: `sq_${idempotencyKey.slice(0, 8)}`,
-            took_ms: tookMs,
-            result_count: results.length,
-            top_hit: results[0]
-              ? {
-                  asset_id: results[0].asset_id,
-                  score: results[0].score,
-                  start_ms: results[0].start_ms,
-                  end_ms: results[0].end_ms,
-                  match_type: results[0].match_type,
-                }
-              : null,
-          }),
-        }),
       };
     },
   );
@@ -400,21 +270,8 @@ export const askAssetFn = createServerFn({ method: "POST" })
       index: string;
     }) => data,
   )
-  .handler(async ({ data }): Promise<{ result: AskVideoResult; trace: SdkTraceEntry }> => {
-    const t0 = Date.now();
+  .handler(async ({ data }): Promise<{ result: AskVideoResult }> => {
     const idempotencyKey = crypto.randomUUID();
-    const codeSnippet = `for await (const evt of client.askAsset(
-  ${JSON.stringify(data.asset.asset_id)},
-  {
-    question: ${JSON.stringify(data.question)},
-    index: ${JSON.stringify(data.index)},
-  },
-  { idempotencyKey: ${JSON.stringify(idempotencyKey)} },
-)) {
-  if (evt.event === "moments") renderCitations(evt.data.moments);
-  if (evt.event === "text") appendCopy(evt.data.text);
-}`;
-
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
       const asked = await askVideoAsset(liveConfig, {
@@ -435,40 +292,12 @@ export const askAssetFn = createServerFn({ method: "POST" })
       };
       return {
         result,
-        trace: makeTrace({
-          step: "ask",
-          label: "Write a caption",
-          method: "POST",
-          endpoint: `/api/v1/assets/${data.asset.asset_id}/ask`,
-          duration_ms: Date.now() - t0,
-          mode: "live",
-          code_snippet: codeSnippet,
-          response_preview: previewJson({
-            summary: asked.summary_status,
-            citations: asked.moments.length,
-            text: result.answer_text,
-          }),
-        }),
       };
     }
 
     const result = buildDemoAskResult(data.asset, data.question);
     return {
       result,
-      trace: makeTrace({
-        step: "ask",
-        label: "Write a caption",
-        method: "POST",
-        endpoint: `/api/v1/assets/${data.asset.asset_id}/ask`,
-        duration_ms: Math.max(92, Date.now() - t0),
-        mode: "demo",
-        code_snippet: codeSnippet,
-        response_preview: previewJson({
-          summary: result.summary_status,
-          citations: result.moments.length,
-          text: result.answer_text,
-        }),
-      }),
     };
   });
 
@@ -480,16 +309,7 @@ export const exportClipFn = createServerFn({ method: "POST" })
       hit: MomentHit;
     }) => data,
   )
-  .handler(async ({ data }): Promise<{ clip: ExportedClip; trace: SdkTraceEntry }> => {
-    const t0 = Date.now();
-    const codeSnippet = `const clip = await client.createClip({
-  asset_id: ${JSON.stringify(data.hit.asset_id)},
-  index: ${JSON.stringify(data.index)},
-  start_ms: ${data.hit.start_ms},
-  end_ms: ${data.hit.end_ms},
-});
-// Free standalone MP4, pre-signed for 1 hour`;
-
+  .handler(async ({ data }): Promise<{ clip: ExportedClip }> => {
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
       const cut = await createClipCut(liveConfig, {
@@ -515,16 +335,6 @@ export const exportClipFn = createServerFn({ method: "POST" })
       };
       return {
         clip,
-        trace: makeTrace({
-          step: "clip",
-          label: "Cut a clip",
-          method: "POST",
-          endpoint: "/api/v1/clips",
-          duration_ms: Date.now() - t0,
-          mode: "live",
-          code_snippet: codeSnippet,
-          response_preview: previewJson(cut),
-        }),
       };
     }
 
@@ -551,24 +361,6 @@ export const exportClipFn = createServerFn({ method: "POST" })
     };
     return {
       clip,
-      trace: makeTrace({
-        step: "clip",
-        label: "Cut a clip",
-        method: "POST",
-        endpoint: "/api/v1/clips",
-        duration_ms: Math.max(64, Date.now() - t0),
-        mode: "demo",
-        code_snippet: codeSnippet,
-        response_preview: previewJson({
-          clip_url: clip.clip_url,
-          expires_at: clip.expires_at,
-          start_ms: clip.start_ms,
-          end_ms: clip.end_ms,
-          asset_id: clip.asset_id,
-          content_type: clip.content_type,
-          size_bytes: clip.size_bytes,
-        }),
-      }),
     };
   });
 
@@ -582,20 +374,12 @@ export const createMonitorFn = createServerFn({ method: "POST" })
       threshold: number;
     }) => data,
   )
-  .handler(async ({ data }): Promise<{ monitor: UgcMonitor; trace: SdkTraceEntry }> => {
-    const t0 = Date.now();
+  .handler(async ({ data }): Promise<{ monitor: UgcMonitor }> => {
     const cleanSlug = data.slug
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, "-")
       .replace(/^-|-$/g, "")
       .slice(0, 48) || `scout-${Date.now().toString(36)}`;
-
-    const codeSnippet = `const monitor = await client.createMonitor({
-  text: ${JSON.stringify(data.text)},
-  slug: ${JSON.stringify(cleanSlug)},
-  index: ${JSON.stringify(data.index)},
-  threshold: ${data.threshold},
-});`;
 
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
@@ -618,16 +402,6 @@ export const createMonitorFn = createServerFn({ method: "POST" })
       };
       return {
         monitor,
-        trace: makeTrace({
-          step: "monitor",
-          label: "Start a lookout",
-          method: "POST",
-          endpoint: "/api/v1/monitors",
-          duration_ms: Date.now() - t0,
-          mode: "live",
-          code_snippet: codeSnippet,
-          response_preview: previewJson(created),
-        }),
       };
     }
 
@@ -644,16 +418,6 @@ export const createMonitorFn = createServerFn({ method: "POST" })
     };
     return {
       monitor,
-      trace: makeTrace({
-        step: "monitor",
-        label: "Start a lookout",
-        method: "POST",
-        endpoint: "/api/v1/monitors",
-        duration_ms: Math.max(28, Date.now() - t0),
-        mode: "demo",
-        code_snippet: codeSnippet,
-        response_preview: previewJson(monitor),
-      }),
     };
   });
 
@@ -661,12 +425,7 @@ export const toggleMonitorFn = createServerFn({ method: "POST" })
   .validator(
     (data: { mode: RuntimeMode; monitor_id: string; enabled: boolean }) => data,
   )
-  .handler(async ({ data }): Promise<{ enabled: boolean; trace: SdkTraceEntry }> => {
-    const t0 = Date.now();
-    const codeSnippet = `await client.updateMonitor(${JSON.stringify(data.monitor_id)}, {
-  enabled: ${data.enabled},
-});`;
-
+  .handler(async ({ data }): Promise<{ enabled: boolean }> => {
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
       const client = createIceLabClient(liveConfig);
@@ -675,35 +434,11 @@ export const toggleMonitorFn = createServerFn({ method: "POST" })
       });
       return {
         enabled: updated.enabled,
-        trace: makeTrace({
-          step: "monitor",
-          label: data.enabled ? "Resume a lookout" : "Pause a lookout",
-          method: "PATCH",
-          endpoint: `/api/v1/monitors/${data.monitor_id}`,
-          duration_ms: Date.now() - t0,
-          mode: "live",
-          code_snippet: codeSnippet,
-          response_preview: previewJson(updated),
-        }),
       };
     }
 
     return {
       enabled: data.enabled,
-      trace: makeTrace({
-        step: "monitor",
-        label: data.enabled ? "Resume a lookout" : "Pause a lookout",
-        method: "PATCH",
-        endpoint: `/api/v1/monitors/${data.monitor_id}`,
-        duration_ms: Math.max(20, Date.now() - t0),
-        mode: "demo",
-        code_snippet: codeSnippet,
-        response_preview: previewJson({
-          id: data.monitor_id,
-          enabled: data.enabled,
-          updated_at: new Date().toISOString(),
-        }),
-      }),
     };
   });
 
@@ -717,9 +452,7 @@ export const simulateIncomingS3UploadFn = createServerFn({ method: "POST" })
     }): Promise<{
       asset: S3ShootAsset;
       event: UgcMonitorEvent | null;
-      trace: SdkTraceEntry;
     }> => {
-      const t0 = Date.now();
       // the new video is checked against each lookout with the same demo search
       const matched = data.activeMonitors.find(
         (m) =>
@@ -759,19 +492,6 @@ export const simulateIncomingS3UploadFn = createServerFn({ method: "POST" })
         created_at: now,
       };
       const event = matched ? match : null;
-      const trace = makeTrace({
-        step: "monitor",
-        label: "See what was spotted",
-        method: "GET",
-        endpoint: `/api/v1/monitors/${targetMonitor.id}/events?matched_only=true`,
-        duration_ms: Math.max(32, Date.now() - t0),
-        mode: "demo",
-        code_snippet: `const { items } = await client.listMonitorEvents(${JSON.stringify(targetMonitor.id)}, {
-  matched_only: true,
-  limit: 20,
-});`,
-        response_preview: previewJson({ items: event ? [event] : [], total: event ? 1 : 0 }),
-      });
-      return { asset, event, trace };
+      return { asset, event };
     },
   );

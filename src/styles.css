@@ -87,29 +87,3 @@
     }
   }
 }
-
-.code-drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(620px, 100vw);
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-left: 2px solid var(--color-ink);
-  background: var(--color-canvas);
-  color: var(--color-ink);
-}
-.code-drawer[open] {
-  animation: drawer-in 240ms var(--ease-out);
-}
-.code-drawer::backdrop {
-  background: rgb(36 21 54 / 0.45);
-}
-html:has(dialog[open]) {
-  overflow: hidden;
-}
-@keyframes drawer-in {
-  from { transform: translateX(40px); opacity: 0; }
-}

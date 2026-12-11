@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "content-marketing-app",
+  "compatibility_date": "2026-11-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "@tanstack/react-start/server-entry",
+  // no ICELAB_API_KEY here on purpose: without one the site runs on the demo videos.
+  // a public site with a key would let any visitor spend your credits.
+  "workers_dev": true
+}
