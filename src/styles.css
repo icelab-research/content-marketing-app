@@ -76,6 +76,7 @@
     @apply outline-2 outline-offset-4 outline-violet;
   }
   input,
+  select,
   textarea {
     @apply min-h-11 w-full min-w-0 rounded-field border-2 border-ink bg-surface px-4 py-2.5 text-ink placeholder:text-muted;
   }

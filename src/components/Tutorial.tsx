@@ -4,8 +4,9 @@ import { CopyButton } from "./CopyButton";
 import { Thumb } from "./SendCard";
 import { cardStyles, quietButtonStyles } from "./styles";
 
-export function Tutorial() {
-  const [person, setPerson] = useState(PEOPLE[0]!);
+/** starts on whoever is signed in. */
+export function Tutorial({ signedInAs }: { signedInAs?: string }) {
+  const [person, setPerson] = useState(PEOPLE.find(({ id }) => id === signedInAs) ?? PEOPLE[0]!);
 
   return (
     <section className="px-gutter" aria-labelledby="tutorial-title">
@@ -15,7 +16,7 @@ export function Tutorial() {
       <p className="mt-4 text-muted">How you can use our SDK after connecting to your S3 bucket.</p>
 
       <fieldset className="mb-8 mt-8 flex flex-wrap items-center gap-2">
-        <legend className="mb-3 font-semibold">Say your app has three users. Who's signed in?</legend>
+        <legend className="mb-3 font-semibold">This app has three users. Who's asking?</legend>
         {PEOPLE.map((item) => (
           <label
             key={item.id}
@@ -42,7 +43,7 @@ export function Tutorial() {
 
         <Step n={2} title="Say whose video it is" code={addVideoCode(person)} person={person}>
           <p>
-            <b>Tags</b> are what you filter by: the user, and the month if you want to search by date.
+            <b>Tags</b> are what you filter by: the user, the month if you want to search by date, and the user's own.
           </p>
           <p>
             <b>Metadata</b> is what you get back later: their name, the file name, the date.
@@ -52,6 +53,7 @@ export function Tutorial() {
 
         <Step n={3} title="Search only their videos" code={searchCode(person)} person={person}>
           <p>A video has to match every tag, so {person.name} never sees anyone else's.</p>
+          <p>That's all this app does when you pick a tag next to the search box: it adds one more.</p>
           <ul className="grid grid-cols-1 gap-3 pt-2 text-ink">
             {PEOPLE.map((item) => {
               const visible = item.id === person.id;
@@ -109,8 +111,8 @@ function Step({ n, title, code, person, children }: StepProps) {
 }
 
 /** colors every quoted string about this user, so you can see what changes between users. */
-function markPerson(code: string, { id, name, filename, date }: Person) {
-  const words = [id, name, filename, date, date.slice(0, 7)].join("|");
+function markPerson(code: string, { id, name, filename, date, topic }: Person) {
+  const words = [id, name, filename, date, date.slice(0, 7), topic].join("|");
   return code.split(new RegExp(`("[^"\\n]*(?:${words})[^"\\n]*")`)).map((part, i) =>
     i % 2 ? (
       <span key={i} className="text-mint">

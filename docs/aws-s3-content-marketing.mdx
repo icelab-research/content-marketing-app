@@ -9,11 +9,12 @@ Your app has many users, and each one has their own videos. This page shows how 
 - **See it running:** [content-marketing-example.icelab.sh](https://content-marketing-example.icelab.sh)
 - **Read the code:** [icelab-research/content-marketing-app](https://github.com/icelab-research/content-marketing-app)
 
-![The example app: a search box and a friendly bucket](/images/examples/content-marketing/01-campaign-brief.png)
+![Maya is signed in: a search box, and below it her own videos](/images/examples/content-marketing/02-search.png)
 
 ## Before you start
 
-- [Connect your S3 bucket](/docs/data-connectors/aws-s3). Your videos stay in it.
+- [Connect your S3 bucket](/docs/data-connectors/aws-s3). Your videos stay in it: Ice Lab keeps small thumbnails, transcripts and the search index, never a copy of the video. Clips you cut are deleted a few hours after their link expires.
+- Give each user their own folder, like `creators/maya/`. Your app plays videos straight from the bucket with short-lived signed links.
 - Install `@ice-lab/media` 0.6 or newer.
 - Set `ICELAB_API_KEY` on your server. Never send it to the browser.
 
@@ -37,20 +38,22 @@ await client.createIndex({ name: "creator-videos" });
 
 ## Step 2: Say whose video it is
 
+Do this when a user adds a video to their folder.
+
 ```ts
 const { task_id } = await client.ingest({
   source: "s3",
-  bucket_key: "creators/maya/moisturizer-demo.mp4",
+  bucket_key: "creators/maya/makeup-coral.mp4",
   storage_mode: "external_readonly",
   project_id: project.id,
   index: "creator-videos",
-  asset_id: "maya-moisturizer-demo",
-  tags: ["user:maya", "month:2026-12"],
+  asset_id: "maya-makeup-coral",
+  tags: ["user:maya", "month:2026-12", "makeup"],
   metadata: {
     user_id: "maya",
     user_name: "Maya",
-    filename: "moisturizer-demo.mp4",
-    filmed_on: "2026-12-08",
+    filename: "makeup-coral.mp4",
+    added_on: "2026-12-08",
   },
 });
 
@@ -61,11 +64,11 @@ if (task.status === "failed") throw new Error(task.error);
 
 | Field | What it's for |
 |---|---|
-| `tags` | What you filter by when you search. Add the user, and the month if you want to search by date. |
+| `tags` | What you filter by when you search: the user, the month if you want to search by date, and any the user picked. |
 | `metadata` | What you get back later: the user's name, the file name, the date. |
 | `asset_id` | Your own ID for the video. Start it with the user, so two people can both have an `intro.mp4`. |
 
-Search has no date filter, so a month tag does that job. Each video can have 32 tags of up to 64 characters.
+Search has no date filter, so a month tag does that job. Each video can have 32 tags of up to 64 characters. Pick them when you add the video: they can't be changed afterwards yet.
 
 <Warning>
 Text in `metadata` can match a tag too. If someone names a file `user:claire`, it can show up in Claire's search. Don't accept names or file names that start with `user:`.
@@ -80,17 +83,17 @@ A video has to match every tag, so Maya never sees anyone else's. Set the user f
 const userId = "maya";
 
 const { results } = await client.search({
-  query: "product close-up",
+  query: "a close-up",
   project_id: project.id,
   index: "creator-videos",
   tags: [`user:${userId}`],
 });
 ```
 
-To search one month, add its tag:
+To narrow it down, add more tags. This finds Maya's makeup videos from December:
 
 ```ts
-tags: [`user:${userId}`, "month:2026-12"],
+tags: [`user:${userId}`, "month:2026-12", "makeup"],
 ```
 
 ## Step 4: Show the name, file and date
@@ -100,8 +103,8 @@ Look up each result to get back the metadata you saved in step 2.
 ```ts
 for (const hit of results) {
   const { metadata } = await client.getAsset(hit.asset_id!);
-  console.log(metadata?.user_name, metadata?.filename, metadata?.filmed_on);
-  // "Maya" "moisturizer-demo.mp4" "2026-12-08"
+  console.log(metadata?.user_name, metadata?.filename, metadata?.added_on);
+  // "Maya" "makeup-coral.mp4" "2026-12-08"
 }
 ```
 

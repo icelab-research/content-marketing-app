@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { Check, Pause, Play, Plus } from "lucide-react";
 import { formatRange } from "../lib/format";
-import type { MomentHit } from "../shared/types";
+import type { Moment } from "../shared/types";
 import { cardStyles, quietButtonStyles } from "./styles";
 
 /** plays only the matched seconds, on a loop. */
-function ClipVideo({ hit }: { hit: MomentHit }) {
+function ClipVideo({ hit }: { hit: Moment }) {
   const video = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const start = hit.start_ms / 1000;
@@ -25,14 +25,13 @@ function ClipVideo({ hit }: { hit: MomentHit }) {
     <button
       type="button"
       onClick={toggle}
-      aria-label={`${playing ? "Pause" : "Play"} ${hit.title}`}
+      aria-label={`${playing ? "Pause" : "Play"} ${hit.heading}`}
       className="group relative block aspect-video w-full overflow-hidden rounded-t-[12px] border-b-2 border-ink bg-canvas-deep"
     >
       <video
         ref={video}
-        // search urls can end in #t=start,end, which makes the browser stop at the end of the first loop
-        src={hit.playback_url.split("#")[0] || undefined}
-        poster={hit.thumbnail_url || undefined}
+        src={hit.playback_url}
+        poster={hit.thumbnail_url}
         playsInline
         preload="none"
         className="size-full object-cover"
@@ -59,10 +58,10 @@ function ClipVideo({ hit }: { hit: MomentHit }) {
 }
 
 type ClipCardProps = {
-  hit: MomentHit;
+  hit: Moment;
   picked: boolean;
   cutting: boolean;
-  onToggle: (hit: MomentHit) => void;
+  onToggle: (hit: Moment) => void;
 };
 
 export function ClipCard({ hit, picked, cutting, onToggle }: ClipCardProps) {
@@ -71,14 +70,14 @@ export function ClipCard({ hit, picked, cutting, onToggle }: ClipCardProps) {
     <li className={`${cardStyles} flex animate-rise flex-col`}>
       <ClipVideo hit={hit} />
       <div className="flex flex-1 flex-col p-5">
-        <h3>{hit.title}</h3>
+        <h3>{hit.heading}</h3>
         <p className="mb-5 mt-2 flex-1 text-[16px] text-muted">
-          {hit.transcript_snippet ? `“${hit.transcript_snippet}”` : hit.creator}
+          {hit.detail}
         </p>
         <button
           type="button"
           aria-pressed={picked}
-          aria-label={`${label}: ${hit.title}, ${formatRange(hit)}`}
+          aria-label={`${label}: ${hit.heading}, ${formatRange(hit)}`}
           disabled={cutting}
           onClick={() => onToggle(hit)}
           className={`${quietButtonStyles} aria-pressed:bg-mint!`}

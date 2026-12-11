@@ -1,212 +1,129 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { AskVideoResult, ExportedClip, MomentHit, RuntimeMode, WorkspaceBootstrap } from "../shared/types";
-import { buildDemoAskResult, DEMO_ASSETS, DEMO_INDEX, searchDemoMoments } from "./demo-catalog";
-import {
-  askVideoAsset,
-  createClipCut,
-  createIceLabClient,
-  listStorageConnections,
-  readLiveSdkConfig,
-} from "./icelab-sdk";
+import { LIBRARY, tagsFor } from "../shared/library";
+import type { Moment, Studio } from "../shared/types";
+import { videoLinks } from "./bucket";
+import { demoCaption, searchDemo } from "./demo";
+import { askAsset, createClip, iceLab } from "./icelab";
+import { currentUser, signIn, signOut } from "./login";
 
-export const getWorkspaceStateFn = createServerFn({ method: "GET" }).handler(
-  async (): Promise<WorkspaceBootstrap> => {
-    const liveConfig = readLiveSdkConfig();
-    if (!liveConfig) return { default_mode: "demo", index_name: DEMO_INDEX };
+// every function works out who's asking from the login, never from what the browser sends.
 
-    const index_name = liveConfig.indexName;
-    try {
-      const { connections } = await listStorageConnections(liveConfig);
-      return {
-        default_mode: "live",
-        index_name,
-        warning: connections.length
-          ? undefined
-          : "No S3 bucket connected yet. Add one in the Ice Lab console under Organization Settings, Data connectors.",
-      };
-    } catch (error) {
-      return {
-        default_mode: "demo",
-        index_name,
-        warning: `We couldn't reach Ice Lab (${error instanceof Error ? error.message : "unknown error"}), so these are the demo videos.`,
-      };
-    }
-  },
-);
+function requireUser() {
+  const user = currentUser();
+  if (!user) throw new Error("Sign in first.");
+  return user;
+}
 
-export const searchBriefFn = createServerFn({ method: "POST" })
-  .validator(
-    (data: {
-      mode: RuntimeMode;
-      query: string;
-      index: string;
-      modalities: Array<"video" | "transcript">;
-      threshold: number;
-    }) => data,
-  )
-  .handler(
-    async ({ data }): Promise<{ results: MomentHit[]; took_ms: number }> => {
-      const t0 = Date.now();
-      const liveConfig = readLiveSdkConfig();
-      if (data.mode === "live" && liveConfig) {
-        const client = createIceLabClient(liveConfig);
-        const res = await client.search({
-          query: data.query,
-          asset_class: data.index,
-          types: data.modalities,
-          threshold: data.threshold,
-          limit: 12,
-        });
-        const hits: MomentHit[] = res.results.map((r) => ({
-          clip_id: r.clip_id ?? `${r.document_id}:${r.start_ms}:${r.end_ms}`,
-          asset_id: r.asset_id ?? r.document_id,
-          title: r.asset_id ?? r.document_id,
-          creator: "Connected S3 shoot",
-          bucket_key: r.asset_id ?? r.document_id,
-          start_ms: r.start_ms,
-          end_ms: r.end_ms,
-          asset_duration_ms: Math.max(r.end_ms + 2000, 15_000),
-          score: r.score,
-          match_type:
-            r.match_type === "transcript" || r.match_type === "conversation"
-              ? "transcript"
-              : r.match_type === "text_in_video"
-                ? "text_in_video"
-                : "visual",
-          provenance:
-            r.provenance?.map((p) =>
-              p.source === "speech"
-                ? { source: "speech" as const, snippet: p.snippet }
-                : p.source === "screen_text"
-                  ? { source: "screen_text" as const, snippet: p.snippet }
-                  : { source: "visual" as const },
-            ) ?? [{ source: "visual" }],
-          transcript_snippet: r.text ?? "",
-          visual_note: "Matched via Ice Lab multimodal search",
-          thumbnail_url: r.thumbnail_url ?? "",
-          playback_url: r.playback_url ?? r.clip_url ?? "",
-          tags: [],
-        }));
-        return {
-          results: hits,
-          took_ms: res.took_ms ?? Date.now() - t0,
-        };
-      }
+const videosOf = (userId: string) => LIBRARY.filter((video) => video.user_id === userId);
 
-      const results = searchDemoMoments({
-        query: data.query,
-        modalities: data.modalities,
-        threshold: data.threshold,
-      });
-      const tookMs = Math.max(38, Date.now() - t0 + 34);
-      return {
-        results,
-        took_ms: tookMs,
-      };
-    },
-  );
+/** the video, but only if it belongs to whoever is signed in. */
+function ownVideo(assetId: string) {
+  const video = videosOf(requireUser().id).find(({ asset_id }) => asset_id === assetId);
+  if (!video) throw new Error("That video isn't in your library.");
+  return video;
+}
 
-export const askAssetFn = createServerFn({ method: "POST" })
-  .validator(
-    (data: {
-      mode: RuntimeMode;
-      asset_id: string;
-      question: string;
-      index: string;
-    }) => data,
-  )
-  .handler(async ({ data }): Promise<{ result: AskVideoResult }> => {
-    const idempotencyKey = crypto.randomUUID();
-    const liveConfig = readLiveSdkConfig();
-    if (data.mode === "live" && liveConfig) {
-      const asked = await askVideoAsset(liveConfig, {
-        asset_id: data.asset_id,
-        question: data.question,
-        index: data.index,
-        idempotencyKey,
-      });
-      const result: AskVideoResult = {
-        asset_id: data.asset_id,
-        question: data.question,
-        summary_status: asked.summary_status,
-        answer_text:
-          asked.text ||
-          "Cited moments returned by Ice Lab (enable a reasoning model on your API host for written summaries).",
-        moments: asked.moments,
-        suggested_caption: asked.text || (asked.moments[0]?.quote?.text ?? ""),
-      };
-      return {
-        result,
-      };
+export const signInFn = createServerFn({ method: "POST" })
+  .validator((userId: string) => String(userId))
+  .handler(async ({ data }) => signIn(data));
+
+export const signOutFn = createServerFn({ method: "POST" }).handler(async () => signOut());
+
+export const getStudioFn = createServerFn({ method: "GET" }).handler(async (): Promise<Studio> => {
+  const user = currentUser();
+  const videos = user ? videosOf(user.id) : [];
+  return {
+    demo: !iceLab(),
+    user,
+    videos: await Promise.all(
+      videos.map(async (video) => {
+        const { asset_id, title, filename, added_on, duration_ms, author, page } = video;
+        const tags = tagsFor(video).filter((tag) => !tag.startsWith("user:"));
+        return { asset_id, title, filename, added_on, duration_ms, author, page, tags, ...(await videoLinks(video)) };
+      }),
+    ),
+  };
+});
+
+export const searchFn = createServerFn({ method: "POST" })
+  .validator(({ query, tag }: { query: string; tag: string }) => ({ query: String(query), tag: String(tag) }))
+  .handler(async ({ data }): Promise<Moment[]> => {
+    const user = requireUser();
+    // a video has to match every tag, so the extra one can only narrow things down
+    const tags = [`user:${user.id}`, ...(data.tag ? [data.tag] : [])];
+    const videos = videosOf(user.id);
+
+    const lab = iceLab();
+    if (!lab) {
+      return Promise.all(
+        searchDemo(videos, tags, data.query).map(async ({ video, start_ms, end_ms, what, frame }) => ({
+          id: `${video.asset_id}:${start_ms}:${end_ms}`,
+          asset_id: video.asset_id,
+          heading: what,
+          detail: video.title,
+          start_ms,
+          end_ms,
+          playback_url: (await videoLinks(video)).playback_url,
+          thumbnail_url: frame,
+        })),
+      );
     }
 
-    const asset = DEMO_ASSETS.find((item) => item.asset_id === data.asset_id);
-    if (!asset) throw new Error("That video isn't in the demo bucket.");
-    const result = buildDemoAskResult(asset, data.question);
-    return {
-      result,
+    // a variable, because the 0.5 sdk sends `tags` but doesn't have it in its types yet
+    const request = {
+      query: data.query,
+      asset_class: lab.index,
+      project_id: lab.projectId,
+      tags,
+      types: ["video" as const, "transcript" as const],
+      limit: 12,
     };
+    const { results } = await lab.client.search(request);
+    const moments = await Promise.all(
+      results.map(async (hit): Promise<Moment | null> => {
+        const video = videos.find(({ asset_id }) => asset_id === hit.asset_id);
+        if (!video) return null;
+        const links = await videoLinks(video);
+        return {
+          id: hit.clip_id ?? `${hit.document_id}:${hit.start_ms}:${hit.end_ms}`,
+          asset_id: video.asset_id,
+          heading: video.title,
+          detail: hit.text ? `“${hit.text}”` : video.filename,
+          start_ms: hit.start_ms,
+          end_ms: hit.end_ms,
+          playback_url: links.playback_url,
+          thumbnail_url: hit.thumbnail_url ?? links.thumbnail_url,
+        };
+      }),
+    );
+    return moments.filter((moment) => moment !== null);
   });
 
-export const exportClipFn = createServerFn({ method: "POST" })
-  .validator(
-    (data: {
-      mode: RuntimeMode;
-      index: string;
-      hit: MomentHit;
-    }) => data,
-  )
-  .handler(async ({ data }): Promise<{ clip: ExportedClip }> => {
-    const liveConfig = readLiveSdkConfig();
-    if (data.mode === "live" && liveConfig) {
-      const cut = await createClipCut(liveConfig, {
-        asset_id: data.hit.asset_id,
-        index: data.index,
-        start_ms: data.hit.start_ms,
-        end_ms: data.hit.end_ms,
-      });
-      const clip: ExportedClip = {
-        id: `clip_${cut.asset_id}_${cut.start_ms}_${cut.end_ms}`,
-        asset_id: cut.asset_id,
-        title: data.hit.title,
-        creator: data.hit.creator,
-        start_ms: cut.start_ms,
-        end_ms: cut.end_ms,
-        clip_url: cut.clip_url,
-        source_playback_url: data.hit.playback_url,
-        expires_at: cut.expires_at,
-        size_bytes: cut.size_bytes,
-        content_type: cut.content_type,
-        thumbnail_url: data.hit.thumbnail_url,
-        transcript_snippet: data.hit.transcript_snippet,
-      };
-      return {
-        clip,
-      };
-    }
+export const cutClipFn = createServerFn({ method: "POST" })
+  .validator(({ asset_id, start_ms, end_ms }: Pick<Moment, "asset_id" | "start_ms" | "end_ms">) => ({
+    asset_id: String(asset_id),
+    start_ms: Number(start_ms),
+    end_ms: Number(end_ms),
+  }))
+  .handler(async ({ data }): Promise<string> => {
+    const video = ownVideo(data.asset_id);
+    const lab = iceLab();
+    if (lab) return (await createClip(lab, data)).clip_url;
+    // the demo doesn't cut anything: the link opens the whole video at the right second
+    return `${(await videoLinks(video)).playback_url}#t=${data.start_ms / 1000},${data.end_ms / 1000}`;
+  });
 
-    const durationSec = Math.max(1, (data.hit.end_ms - data.hit.start_ms) / 1000);
-    const estimatedBytes = Math.round(durationSec * 312_000);
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-    const startSec = (data.hit.start_ms / 1000).toFixed(1);
-    const endSec = (data.hit.end_ms / 1000).toFixed(1);
-    const clip: ExportedClip = {
-      id: `clip_${data.hit.asset_id}_${data.hit.start_ms}_${data.hit.end_ms}`,
-      asset_id: data.hit.asset_id,
-      title: data.hit.title,
-      creator: data.hit.creator,
-      start_ms: data.hit.start_ms,
-      end_ms: data.hit.end_ms,
-      clip_url: `${data.hit.playback_url}#t=${startSec},${endSec}`,
-      source_playback_url: data.hit.playback_url,
-      expires_at: expiresAt,
-      size_bytes: estimatedBytes,
-      content_type: "video/mp4",
-      thumbnail_url: data.hit.thumbnail_url,
-      transcript_snippet: data.hit.transcript_snippet,
-      is_demo_cut: true,
-    };
-    return {
-      clip,
-    };
+export const writeCaptionFn = createServerFn({ method: "POST" })
+  .validator((assetId: string) => String(assetId))
+  .handler(async ({ data }): Promise<string> => {
+    const video = ownVideo(data);
+    const lab = iceLab();
+    if (!lab) return demoCaption(video);
+    const text = await askAsset(
+      lab,
+      video.asset_id,
+      "Write a short, friendly social caption for this video. Two sentences at most.",
+    );
+    // drop the [1] style citations, they mean nothing in a post
+    return text.replace(/\s*\[\d+\]/g, "");
   });

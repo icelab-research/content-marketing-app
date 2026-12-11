@@ -33,61 +33,99 @@ const shoot = async (target, name) => {
 const assertNoOverflow = async (label) =>
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} scrolls sideways`);
 
+// signed out: no videos, only the way in
 await page.goto(BASE_URL, { waitUntil: "networkidle" });
-await assertNoOverflow("desktop");
-await shoot(page, "01-campaign-brief.png");
+assert.equal(await page.locator("video").count(), 0);
+await assertNoOverflow("signed out");
+await shoot(page, "01-sign-in.png");
 
-// find: a real search, and one that should find nothing
+// maya sees her three videos and nobody else's
+await button(/^I'm Maya/).click();
+const library = section("Your videos");
+await library.getByRole("heading", { name: "Everyday coral makeup" }).waitFor();
+assert.equal(await library.locator("video").count(), 3);
+await shoot(page, "02-search.png");
+await shoot(library, "03-library.png");
+
+// find: something that isn't there, then something that is
 const search = page.getByRole("searchbox");
-await search.fill("purple elephant");
+await search.fill("grumpy elephant");
 await button("Find clips").click();
 await page.getByRole("heading", { name: "No luck this time" }).waitFor();
-await button("Opening the box").click();
-await page.getByRole("heading", { name: "Pick your favorites" }).waitFor();
+await search.fill("opening the parcel");
+await button("Find clips").click();
+await page.getByRole("heading", { name: "No luck this time" }).waitFor(); // that one is claire's
+await button("the finished hair").click();
+const clips = section("Pick your favorites");
+await clips.getByRole("heading", { name: "The finished hair" }).waitFor();
 
 // play stays inside the matched seconds
-await button("Play The first open").click();
-await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => !v.paused && v.currentTime >= 1.5));
-await button("Pause The first open").click();
+await button("Play The finished hair").click();
+await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => !v.paused && v.currentTime >= 504), null, {
+  timeout: 60_000,
+});
+await button("Pause The finished hair").click();
 
-// show more hands focus to the first new clip
-await button(/^Show \d more$/).press("Enter");
+// a tag narrows the clips and the library, show more hands focus to the first new clip
+await search.fill("close-up");
+await button("Find clips").click();
+await button(/^Show \d+ more$/).press("Enter");
 assert.match(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), /^Play /);
+await page.getByLabel("Which videos").selectOption("hair");
+await page.waitForFunction(() => document.querySelectorAll("video[controls]").length === 1);
+await clips.getByText("Everyday coral makeup").first().waitFor({ state: "detached" });
+await page.getByLabel("Which videos").selectOption("month:2026-11");
+await library.getByRole("heading", { name: "The lavender farm" }).waitFor();
+await page.getByLabel("Which videos").selectOption("");
 
 // pick, write, copy
-await button(/^Use this clip: The first open/).click();
-await button(/^Use this clip: The whole kit/).click();
+await search.fill("applying makeup");
+await button("Find clips").click();
+await button(/^Use this clip: Putting on eyeshadow/).click();
+await button(/^Use this clip: Dabbing on lip tint/).click();
 const send = section("Send it to the team");
 await send.getByText("2 clips").waitFor();
 await button("Write it for me").click();
 await page.waitForFunction(() => document.querySelector("#caption").value.length > 20);
-await shoot(send, "03-review-card.png");
+await shoot(send, "04-send.png");
 await button("Copy message").click();
 const copied = await page.evaluate(() => navigator.clipboard.readText());
-assert.match(copied, /1\. The first open \(0:01 to 0:08\)\nhttps:/);
-await button(/^Remove The whole kit/).click();
-await send.getByText("1 clip", { exact: true }).waitFor();
+assert.match(copied, /1\. Putting on eyeshadow \(3:16 to 3:26\)\nhttps:/);
 
 // a written caption leaves with its clip
-await button(/^Remove The first open/).click();
-await button(/^Use this clip: The whole kit/).click();
+await button(/^Remove Putting on eyeshadow/).click();
 await send.getByText("1 clip", { exact: true }).waitFor();
 assert.equal(await page.getByLabel("Caption").inputValue(), "");
 
-// the tutorial: switching user changes the code and who can be found
+// claire can't cut maya's video, even by asking the server directly with maya's request
+let cutRequest;
+page.on("request", (request) => {
+  if (request.method() === "POST" && request.postData()?.includes("start_ms")) cutRequest = request;
+});
+await button(/^Use this clip: Putting on eyeshadow/).click();
+await send.getByText("2 clips").waitFor();
+await button("Sign out").click();
+await button(/^I'm Claire/).click();
+await library.getByRole("heading", { name: "Yarn unboxing" }).waitFor();
+assert.equal(await page.getByText("Everyday coral makeup").count(), 0);
+const { "content-length": _length, cookie: _cookie, ...headers } = await cutRequest.allHeaders();
+const asClaire = await context.request.post(cutRequest.url(), { headers, data: cutRequest.postData() });
+const refusal = await asClaire.text();
+assert.match(refusal, /isn't in your library/);
+assert.doesNotMatch(refusal, /makeup-coral|commons/);
+
+// the tutorial starts on whoever is signed in. switching changes the code and who can be found
 const tutorial = section("Example: Build a content marketing app with us step by step");
-await tutorial.getByText("Maya can find it").waitFor();
-await tutorial.getByRole("radio", { name: "Claire" }).check({ force: true });
 await tutorial.getByText("Claire can find it").waitFor();
 assert.equal(await tutorial.getByText("Hidden from Claire").count(), 2);
 await button("Copy step 2").click();
 const step = await page.evaluate(() => navigator.clipboard.readText());
-assert.match(step, /tags: \["user:claire", "month:2026-12"\]/);
+assert.match(step, /tags: \["user:claire", "month:2026-12", "unboxing"\]/);
 assert.doesNotMatch(step, /maya/i);
 // "Copied" goes away when the code changes
 await tutorial.getByRole("radio", { name: "Tessa" }).check({ force: true });
 await button("Copy step 2").waitFor({ timeout: 1000 });
-await shoot(tutorial, "04-step-by-step.png");
+await shoot(tutorial, "05-step-by-step.png");
 
 assert.match(await page.getByRole("link", { name: "See the code" }).getAttribute("href"), /^https:\/\/github\.com\//);
 
@@ -97,8 +135,8 @@ for (const width of [1024, 768, 390, 320]) {
 }
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(BASE_URL, { waitUntil: "networkidle" });
-await shoot(page, "05-mobile-campaign-brief.png");
+await shoot(page, "06-mobile.png");
 
 await browser.close();
 assert.deepEqual(problems, [], "the browser reported errors");
-console.log("All checks passed. 5 screenshots saved to docs/screenshots/");
+console.log("All checks passed. 6 screenshots saved to docs/screenshots/");

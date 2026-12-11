@@ -1,11 +1,11 @@
 import { Sparkles, X } from "lucide-react";
 import { formatRange } from "../lib/format";
-import type { ExportedClip } from "../shared/types";
+import type { Clip } from "../shared/types";
 import { CopyButton } from "./CopyButton";
 import { cardStyles, quietButtonStyles } from "./styles";
 
 type SendCardProps = {
-  clips: ExportedClip[];
+  clips: Clip[];
   caption: string;
   writing: boolean;
   onCaptionChange: (caption: string) => void;
@@ -14,8 +14,8 @@ type SendCardProps = {
 };
 
 /** plain text on purpose: it pastes the same into slack, whatsapp or an email. */
-function buildMessage(clips: ExportedClip[], caption: string) {
-  const links = clips.map((clip, i) => `${i + 1}. ${clip.title} (${formatRange(clip)})\n${clip.clip_url}`);
+function buildMessage(clips: Clip[], caption: string) {
+  const links = clips.map((clip, i) => `${i + 1}. ${clip.heading} (${formatRange(clip)})\n${clip.clip_url}`);
   return [caption.trim(), ...links].filter(Boolean).join("\n\n");
 }
 
@@ -45,13 +45,13 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
                 className="group min-w-0 flex-1 py-1 font-semibold"
               >
                 <span className="underline decoration-rule decoration-2 underline-offset-4 group-hover:decoration-violet">
-                  {clip.title}
+                  {clip.heading}
                 </span>
                 <span className="block text-[16px] font-normal tabular-nums text-muted">{formatRange(clip)}</span>
               </a>
               <button
                 type="button"
-                aria-label={`Remove ${clip.title}, ${formatRange(clip)}`}
+                aria-label={`Remove ${clip.heading}, ${formatRange(clip)}`}
                 onClick={() => onRemove(clip.id)}
                 className="grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-canvas-deep"
               >
