@@ -8,6 +8,8 @@ type LookoutCardProps = {
   events: UgcMonitorEvent[];
   pickedIds: Set<string>;
   adding: boolean;
+  isCutting: (clipId: string) => boolean;
+  landing: boolean;
   onAdd: (text: string) => void;
   onToggle: (monitor: UgcMonitor) => void;
   onUse: (event: UgcMonitorEvent) => void;
@@ -20,6 +22,8 @@ export function LookoutCard({
   events,
   pickedIds,
   adding,
+  isCutting,
+  landing,
   onAdd,
   onToggle,
   onUse,
@@ -27,7 +31,8 @@ export function LookoutCard({
 }: LookoutCardProps) {
   const [text, setText] = useState("");
   const latest = events[0];
-  const latestPicked = latest && pickedIds.has(`${latest.asset_id}:${latest.start_ms}:${latest.end_ms}`);
+  const latestId = latest && `${latest.asset_id}:${latest.start_ms}:${latest.end_ms}`;
+  const latestPicked = !!latestId && pickedIds.has(latestId);
 
   return (
     <section className={`${cardStyles} p-[clamp(20px,3vw,32px)]`} aria-labelledby="lookout-title">
@@ -84,7 +89,7 @@ export function LookoutCard({
           <button
             type="button"
             aria-label={`${latestPicked ? "Added" : "Use"}: ${latest.title}, just spotted`}
-            disabled={latestPicked}
+            disabled={latestPicked || (!!latestId && isCutting(latestId))}
             onClick={() => onUse(latest)}
             className={quietButtonStyles}
           >
@@ -97,6 +102,7 @@ export function LookoutCard({
         <button
           type="button"
           onClick={onPretendUpload}
+          disabled={landing}
           className="mt-4 min-h-11 text-left font-semibold underline decoration-rule decoration-2 underline-offset-4 hover:decoration-violet"
         >
           Pretend a new video just landed

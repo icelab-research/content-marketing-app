@@ -95,7 +95,7 @@ await page.getByRole("switch", { name: "A creator recommending us" }).click();
 await lookout.getByRole("textbox").fill("creator review");
 await lookout.getByRole("button", { name: "Add", exact: true }).click();
 await page.getByRole("switch", { name: "creator review" }).waitFor();
-await button("Pretend a new video just landed").click();
+await button("Pretend a new video just landed").dblclick();
 await button(/^Use: Three weeks in/).waitFor();
 await shoot(lookout, "04-ugc-scout.png");
 

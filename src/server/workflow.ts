@@ -133,7 +133,8 @@ export const getWorkspaceStateFn = createServerFn({ method: "GET" })
         connection,
         assets,
         monitors,
-        monitor_events: eventPages.flat(),
+        // pages come back one monitor at a time, the page shows the newest match overall
+        monitor_events: eventPages.flat().sort((a, b) => b.created_at.localeCompare(a.created_at)),
         warning: connection
           ? undefined
           : "Connected to Ice Lab API, but no external S3 bucket is linked yet. Link one in Console → Organization Settings → Data connectors.",
@@ -265,7 +266,7 @@ export const askAssetFn = createServerFn({ method: "POST" })
   .validator(
     (data: {
       mode: RuntimeMode;
-      asset: S3ShootAsset;
+      asset_id: string;
       question: string;
       index: string;
     }) => data,
@@ -275,13 +276,13 @@ export const askAssetFn = createServerFn({ method: "POST" })
     const liveConfig = readLiveSdkConfig();
     if (data.mode === "live" && liveConfig) {
       const asked = await askVideoAsset(liveConfig, {
-        asset_id: data.asset.asset_id,
+        asset_id: data.asset_id,
         question: data.question,
         index: data.index,
         idempotencyKey,
       });
       const result: AskVideoResult = {
-        asset_id: data.asset.asset_id,
+        asset_id: data.asset_id,
         question: data.question,
         summary_status: asked.summary_status,
         answer_text:
@@ -295,7 +296,9 @@ export const askAssetFn = createServerFn({ method: "POST" })
       };
     }
 
-    const result = buildDemoAskResult(data.asset, data.question);
+    const asset = [...DEMO_ASSETS, INCOMING_DEMO_ASSET].find((item) => item.asset_id === data.asset_id);
+    if (!asset) throw new Error("That video isn't in the demo bucket.");
+    const result = buildDemoAskResult(asset, data.question);
     return {
       result,
     };

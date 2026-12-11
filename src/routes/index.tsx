@@ -139,6 +139,7 @@ function StudioPage() {
 
   function unpick(clipId: string) {
     setPicked((all) => all.filter(({ clip }) => clip.id !== clipId));
+    setDraft((current) => (current.clipId === clipId ? { text: "" } : current));
   }
 
   function togglePick(hit: MomentHit) {
@@ -154,15 +155,14 @@ function StudioPage() {
 
   function writeCaption() {
     const clip = picked[0]?.clip;
-    const asset = assets.find((item) => item.asset_id === clip?.asset_id);
-    if (!clip || !asset) return;
+    if (!clip) return;
     return run(
       "write",
       () =>
         askAssetFn({
           data: {
             mode,
-            asset,
+            asset_id: clip.asset_id,
             index,
             question: "Write a short, friendly social caption for this video. Two sentences at most.",
           },
@@ -333,6 +333,8 @@ function StudioPage() {
             events={events}
             pickedIds={pickedIds}
             adding={busy.has("monitor")}
+            isCutting={(clipId) => busy.has(`cut:${clipId}`)}
+            landing={busy.has("upload")}
             onAdd={(text) => void addMonitor(text)}
             onToggle={(monitor) => void toggleMonitor(monitor)}
             onUse={(event) => void togglePick(hitFromEvent(event))}

@@ -30,9 +30,9 @@ function ClipVideo({ hit }: { hit: MomentHit }) {
     >
       <video
         ref={video}
-        src={hit.playback_url || undefined}
+        // search urls can end in #t=start,end, which makes the browser stop at the end of the first loop
+        src={hit.playback_url.split("#")[0] || undefined}
         poster={hit.thumbnail_url || undefined}
-        muted
         playsInline
         preload="none"
         className="size-full object-cover"
