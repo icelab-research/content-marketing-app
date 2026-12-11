@@ -113,9 +113,10 @@ export function SearchHero({ user, query, tag, tags, searching, onQueryChange, o
           <li key={idea}>
             <button
               type="button"
-              disabled={searching}
-              onClick={() => onSearch(idea)}
-              className="min-h-11 rounded-full bg-ink/30 px-4 text-[16px] transition-colors duration-150 hover:bg-ink/45"
+              // aria-disabled, not disabled: a disabled button drops keyboard focus
+              aria-disabled={searching}
+              onClick={() => !searching && onSearch(idea)}
+              className="min-h-11 rounded-full bg-ink/30 px-4 text-[16px] transition-colors duration-150 hover:bg-ink/45 aria-disabled:cursor-not-allowed"
             >
               {idea}
             </button>
