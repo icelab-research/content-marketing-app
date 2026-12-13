@@ -12,4 +12,3 @@ export function formatRange(span: { start_ms: number; end_ms: number }): string 
 export function formatDay(date: string): string {
   return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
-

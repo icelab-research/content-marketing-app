@@ -76,7 +76,11 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
           className="flex-1 resize-none"
         />
         <div className="mt-5 flex flex-wrap gap-3">
-          <CopyButton text={buildMessage(clips, caption)} label="Copy message" />
+          <CopyButton
+            text={buildMessage(clips, caption)}
+            label="Copy message"
+            expiresAt={Math.min(...clips.map((clip) => Date.parse(clip.expires_at)))}
+          />
           <button type="button" onClick={onWrite} disabled={writing} className={quietButtonStyles}>
             <Sparkles size={18} strokeWidth={2.5} aria-hidden="true" />
             {writing ? "Watching the clip" : "Write it for me"}

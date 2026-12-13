@@ -8,22 +8,21 @@ An example app built with [Ice Lab](https://icelab.sh). Creators sign in, see th
 
 ## Run it
 
-You need Node 22 or newer and [pnpm](https://pnpm.io).
+You need Node 22.19.0 or newer and [pnpm](https://pnpm.io).
 
 ```sh
 git clone https://github.com/icelab-research/content-marketing-app.git
 cd content-marketing-app
 pnpm install
-pnpm dev
 ```
 
-It needs an Ice Lab key and a bucket to run: there's no demo mode, so every search is a real one. Set them up as below, then open http://localhost:3000 and sign in as Maya, Claire or Tessa.
+Configure your Ice Lab key and bucket before starting the server. There’s no demo search: each query uses your account’s credits.
 
 ## Use your own videos
 
 1. Put each user's videos in their own folder in your bucket, like `creators/maya/makeup-coral.mp4`, with a `.jpg` of the same name for the picture.
 2. In the [Ice Lab console](https://console.icelab.sh), open **Organization Settings → Data connectors** and connect the bucket. Read-only access is enough. Ice Lab keeps thumbnails, transcripts and the search index, never a copy of the video.
-3. Turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos itself and tags each with `user:<folder>`, as in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
+3. Once path templates are available, turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos itself and tags each with `user:<folder>`, as in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
 4. List your users and their videos in [`src/shared/library.ts`](./src/shared/library.ts). In a real app, these come from your database.
 5. Copy the settings file and fill it in. `.env.example` says what each one is.
 
@@ -31,7 +30,7 @@ It needs an Ice Lab key and a bucket to run: there's no demo mode, so every sear
    cp .env.example .env
    ```
 
-6. Restart `pnpm dev`.
+6. Run `pnpm dev`, open http://localhost:3000 and sign in as Maya, Claire or Tessa.
 
 Searching and captions use credits from your Ice Lab account. The keys stay on the server and never reach the browser.
 

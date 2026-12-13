@@ -1,3 +1,4 @@
+import type { ClipLink } from "../shared/types";
 import { IceLabMedia, IceLabMediaError } from "@ice-lab/media";
 
 /** your ice lab settings. */
@@ -10,14 +11,13 @@ export function iceLab() {
 
 type IceLab = ReturnType<typeof iceLab>;
 
-// @ice-lab/media 0.6 adds createClip and askAsset. until it's on npm, these two call the api directly.
-
 export async function createClip(
   lab: IceLab,
   clip: { asset_id: string; start_ms: number; end_ms: number },
-): Promise<{ clip_url: string }> {
+): Promise<ClipLink> {
   const res = await post(lab, "/api/v1/clips", clip);
-  return res.json();
+  const { clip_url, expires_at } = await res.json() as ClipLink;
+  return { clip_url, expires_at };
 }
 
 /** asks about one video and returns the written answer. */

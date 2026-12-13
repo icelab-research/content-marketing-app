@@ -153,6 +153,7 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
   const [picked, setPicked] = useState<Clip[]>([]);
   // a written caption belongs to its clip: take the clip away and the caption goes too
   const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
+  const captionSource = useRef<Clip | null>(null);
   const clipList = useRef<HTMLUListElement>(null);
 
   function search(text: string) {
@@ -160,6 +161,7 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
   }
 
   function unpick(id: string) {
+    if (captionSource.current?.id === id) captionSource.current = null;
     setPicked((all) => all.filter((clip) => clip.id !== id));
     setDraft((current) => (current.clipId === id ? { text: "" } : current));
   }
@@ -170,18 +172,21 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
     return run(
       `cut:${moment.id}`,
       () => cutClipFn({ data: { asset_id, start_ms, end_ms } }),
-      (clip_url) =>
-        setPicked((all) => (all.some(({ id }) => id === moment.id) ? all : [...all, { ...moment, clip_url }])),
+      (link) =>
+        setPicked((all) => (all.some(({ id }) => id === moment.id) ? all : [...all, { ...moment, ...link }])),
     );
   }
 
   function writeCaption() {
     const clip = picked[0];
     if (!clip) return;
+    captionSource.current = clip;
     return run(
       "write",
       () => writeCaptionFn({ data: clip.asset_id }),
-      (text) => setDraft({ text, clipId: clip.id }),
+      (text) => {
+        if (captionSource.current === clip) setDraft({ text, clipId: clip.id });
+      },
     );
   }
 
@@ -232,7 +237,7 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
             clips={picked}
             caption={caption}
             writing={busy.has("write")}
-            onCaptionChange={(text) => setDraft({ text })}
+            onCaptionChange={(text) => setDraft((current) => ({ ...current, text }))}
             onWrite={() => void writeCaption()}
             onRemove={unpick}
           />

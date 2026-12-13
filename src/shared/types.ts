@@ -32,4 +32,5 @@ export type Moment = {
 };
 
 /** a moment that was cut out, ready to send. */
-export type Clip = Moment & { clip_url: string };
+export type ClipLink = { clip_url: string; expires_at: string };
+export type Clip = Moment & ClipLink;

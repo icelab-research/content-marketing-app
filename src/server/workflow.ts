@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { LIBRARY, USERS, userTag, type Video } from "../shared/library";
-import type { Moment, Studio } from "../shared/types";
+import type { ClipLink, Moment, Studio } from "../shared/types";
 import { videoLinks } from "./bucket";
 import { askAsset, createClip, iceLab } from "./icelab";
 import { checkLimit } from "./limits";
@@ -58,7 +58,6 @@ export const searchFn = createServerFn({ method: "POST" })
   .handler(async ({ data: query }): Promise<Moment[]> => {
     const user = requireUser();
     await checkLimit("search");
-    // a variable, because the 0.5 sdk sends `tags` but doesn't have it in its types yet
     const request = { query, tags: [userTag(user.id)], types: ["video" as const, "transcript" as const], limit: 12 };
     const { results } = await iceLab().client.search(request);
 
@@ -93,10 +92,10 @@ export const cutClipFn = createServerFn({ method: "POST" })
     start_ms: Number(start_ms),
     end_ms: Number(end_ms),
   }))
-  .handler(async ({ data }): Promise<string> => {
+  .handler(async ({ data }): Promise<ClipLink> => {
     await requireOwnVideo(data.asset_id);
     await checkLimit("clip");
-    return (await createClip(iceLab(), data)).clip_url;
+    return createClip(iceLab(), data);
   });
 
 export const writeCaptionFn = createServerFn({ method: "POST" })
