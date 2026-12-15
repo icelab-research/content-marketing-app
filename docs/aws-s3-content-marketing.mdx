@@ -13,7 +13,7 @@ Your app has many users, and each one has their own videos. This page shows how 
 
 ## Before you start
 
-- [Connect your S3 bucket](/docs/data-connectors/aws-s3). Your videos stay in it: Ice Lab keeps small thumbnails, transcripts and the search index, never a copy of the video. Clips you cut are deleted a few hours after their link expires.
+- [Connect your S3 bucket](/docs/data-connectors/aws-s3). Ice Lab reads the originals from your bucket and stores thumbnails, transcripts and the search index. Check the connector guide for retention. Use each clip’s returned `expires_at` when sharing links.
 - Your app plays videos straight from the bucket with short-lived signed links.
 - Set `ICELAB_API_KEY` on your server. Never send it to the browser.
 
@@ -65,7 +65,7 @@ const video = {
   source: "s3" as const,
   asset_id: "maya-makeup-coral",
   bucket_key: "creators/maya/makeup-coral.mp4",
-  storage_mode: "external_readonly",
+  storage_mode: "external_readonly" as const,
   tags: ["user:maya"],
   metadata: { user: "maya", original_filename: "makeup-coral.mp4" },
 };
@@ -88,10 +88,11 @@ The ownership tag narrows Maya's search. Set the user from your own login, on yo
 // again from your own login, never from the browser
 const userId = "maya";
 
-const { results } = await client.search({
+const search = {
   query: "a close-up",
   tags: [`user:${userId}`],
-});
+};
+const { results } = await client.search(search);
 ```
 
 ## Step 4: Show whose video it is

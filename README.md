@@ -21,7 +21,7 @@ Configure your Ice Lab key and bucket before starting the server. There’s no d
 ## Use your own videos
 
 1. Put each user's videos in their own folder in your bucket, like `creators/maya/makeup-coral.mp4`, with a `.jpg` of the same name for the picture.
-2. In the [Ice Lab console](https://console.icelab.sh), open **Organization Settings → Data connectors** and connect the bucket. Read-only access is enough. Ice Lab keeps thumbnails, transcripts and the search index, never a copy of the video.
+2. In the [Ice Lab console](https://console.icelab.sh), open **Organization Settings → Data connectors** and connect the bucket. Read-only access is enough. Ice Lab reads the originals from your bucket and stores thumbnails, transcripts and the search index. Check the connector guide for playback and clip retention.
 3. If your account has path templates, turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos and tags each with `user:<folder>`. Otherwise, use the ingest example in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
 4. List your users and their videos in [`src/shared/library.ts`](./src/shared/library.ts). In a real app, these come from your database.
 5. Copy the settings file and fill it in. `.env.example` says what each one is.
@@ -46,7 +46,7 @@ Each button calls one function in [`src/server/workflow.ts`](./src/server/workfl
 |---|---|
 | Find clips | `POST /api/v1/search`, with the tag `user:<id>`, then `GET /api/v1/assets/{asset_id}` to check whose it is |
 | Use this clip | `POST /api/v1/clips` |
-| Write it for me | `POST /api/v1/ask` with one verified asset in `asset_ids` |
+| Write it for me | `POST /api/v1/ask` with one verified asset in `asset_ids` and the selected `start_ms` and `end_ms` |
 
 ## Build your own
 

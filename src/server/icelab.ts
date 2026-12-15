@@ -1,4 +1,4 @@
-import type { ClipLink } from "../shared/types";
+import type { ClipLink, Moment } from "../shared/types";
 import { IceLabMedia, IceLabMediaError } from "@ice-lab/media";
 
 /** your ice lab settings. */
@@ -10,19 +10,21 @@ export function iceLab() {
 }
 
 type IceLab = ReturnType<typeof iceLab>;
+type ClipRange = Pick<Moment, "asset_id" | "start_ms" | "end_ms">;
 
 export async function createClip(
   lab: IceLab,
-  clip: { asset_id: string; start_ms: number; end_ms: number },
+  clip: ClipRange,
 ): Promise<ClipLink> {
   const res = await post(lab, "/api/v1/clips", clip);
   const { clip_url, expires_at } = await res.json() as ClipLink;
   return { clip_url, expires_at };
 }
 
-/** asks about one video and returns the written answer. */
-export async function askAsset(lab: IceLab, assetId: string, question: string): Promise<string> {
-  const res = await post(lab, "/api/v1/ask", { question, asset_ids: [assetId], answer: "always" });
+/** asks about the selected moment and returns the written answer. */
+export async function askAsset(lab: IceLab, clip: ClipRange, question: string): Promise<string> {
+  const { asset_id, start_ms, end_ms } = clip;
+  const res = await post(lab, "/api/v1/ask", { question, asset_ids: [asset_id], start_ms, end_ms, answer: "always" });
   const { answer } = await res.json() as { answer?: { status: string; text?: string } | null };
   if (answer?.status !== "ok" || !answer.text?.trim()) {
     throw new Error("Ice Lab didn't write anything for this video. Try again.");

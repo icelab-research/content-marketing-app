@@ -14,9 +14,9 @@ type SendCardProps = {
 };
 
 /** plain text on purpose: it pastes the same into slack, whatsapp or an email. */
-function buildMessage(clips: Clip[], caption: string) {
+function buildMessage(clips: Clip[], caption: string, deadline: string) {
   const links = clips.map((clip, i) => `${i + 1}. ${clip.heading} (${formatRange(clip)})\n${clip.clip_url}`);
-  return [caption.trim(), ...links].filter(Boolean).join("\n\n");
+  return [caption.trim(), ...links, deadline].filter(Boolean).join("\n\n");
 }
 
 export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, onRemove }: SendCardProps) {
@@ -27,6 +27,9 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
       </p>
     );
   }
+
+  const expiresAt = Math.min(...clips.map((clip) => Date.parse(clip.expires_at)));
+  const deadline = `Review before ${new Date(expiresAt).toUTCString()}.`;
 
   return (
     <div className={`${cardStyles} grid grid-cols-1 gap-8 p-[clamp(20px,3vw,36px)] shadow-pop-lg md:grid-cols-2`}>
@@ -75,11 +78,12 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
           placeholder="Say something nice, or let the video write it."
           className="flex-1 resize-none"
         />
-        <div className="mt-5 flex flex-wrap gap-3">
+        <p className="mt-4 text-[16px] text-muted">{deadline}</p>
+        <div className="mt-3 flex flex-wrap gap-3">
           <CopyButton
-            text={buildMessage(clips, caption)}
+            text={buildMessage(clips, caption, deadline)}
             label="Copy message"
-            expiresAt={Math.min(...clips.map((clip) => Date.parse(clip.expires_at)))}
+            expiresAt={expiresAt}
           />
           <button type="button" onClick={onWrite} disabled={writing} className={quietButtonStyles}>
             <Sparkles size={18} strokeWidth={2.5} aria-hidden="true" />

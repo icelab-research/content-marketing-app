@@ -90,22 +90,22 @@ export const searchFn = createServerFn({ method: "POST" })
     return moments.filter((moment) => moment !== null);
   });
 
+function clipRange({ asset_id, start_ms, end_ms }: Pick<Moment, "asset_id" | "start_ms" | "end_ms">) {
+  return { asset_id: String(asset_id), start_ms: Number(start_ms), end_ms: Number(end_ms) };
+}
+
 export const cutClipFn = createServerFn({ method: "POST" })
-  .validator(({ asset_id, start_ms, end_ms }: Pick<Moment, "asset_id" | "start_ms" | "end_ms">) => ({
-    asset_id: String(asset_id),
-    start_ms: Number(start_ms),
-    end_ms: Number(end_ms),
-  }))
+  .validator(clipRange)
   .handler(async ({ data }): Promise<ClipLink> => {
     await requireOwnVideo(data.asset_id, "clip");
     return createClip(iceLab(), data);
   });
 
 export const writeCaptionFn = createServerFn({ method: "POST" })
-  .validator((assetId: string) => String(assetId))
-  .handler(async ({ data: assetId }): Promise<string> => {
-    await requireOwnVideo(assetId, "caption");
-    const text = await askAsset(iceLab(), assetId, "Write a short, friendly social caption for this video. Two sentences at most.");
+  .validator(clipRange)
+  .handler(async ({ data }): Promise<string> => {
+    await requireOwnVideo(data.asset_id, "caption");
+    const text = await askAsset(iceLab(), data, "Write a short, friendly social caption for this clip. Two sentences at most.");
     // drop the [1] style citations, they mean nothing in a post
     return text.replace(/\s*\[\d+\]/g, "");
   });

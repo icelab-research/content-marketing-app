@@ -172,7 +172,7 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
   }, [successfulResults, failure]);
 
   const [shownFor, setShownFor] = useState<string>();
-  const [renewedLibrary, setRenewedLibrary] = useState<{ source: typeof videos; videos: typeof videos }>();
+  const [renewedLibrary, setRenewedLibrary] = useState<{ source: typeof videos; videos: typeof videos; revision: number }>();
   const [picked, setPicked] = useState<Clip[]>([]);
   // a written caption belongs to its clip: take the clip away and the caption goes too
   const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
@@ -200,7 +200,12 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
 
   function refreshLibrary() {
     return run("refresh", () => getStudioFn(), (studio) => {
-      if (studio.user?.id === user.id) setRenewedLibrary({ source: videos, videos: studio.videos });
+      if (studio.user?.id !== user.id) return;
+      setRenewedLibrary((previous) => ({
+        source: videos,
+        videos: studio.videos,
+        revision: (previous?.revision ?? 0) + 1,
+      }));
     });
   }
 
@@ -224,10 +229,11 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
   function writeCaption() {
     const clip = picked[0];
     if (!clip) return;
+    const { asset_id, start_ms, end_ms } = clip;
     captionSource.current = clip;
     return run(
       "write",
-      () => writeCaptionFn({ data: clip.asset_id }),
+      () => writeCaptionFn({ data: { asset_id, start_ms, end_ms } }),
       (text) => {
         if (captionSource.current === clip) setDraft({ text, clipId: clip.id });
       },
@@ -294,7 +300,9 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
         <h2 id="library-title" className="mb-8">
           Your videos
         </h2>
+        {/* signing twice in the same second can return the same URL. remount to retry failed players. */}
         <Library
+          key={renewedLibrary?.revision}
           videos={renewedLibrary?.source === videos ? renewedLibrary.videos : videos}
           refreshing={busy.has("refresh") || loginBusy}
           onRefresh={() => void refreshLibrary()}

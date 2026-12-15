@@ -125,6 +125,8 @@ await button("Copy message").click();
 await send.getByRole("button", { name: "Copied", exact: true }).waitFor();
 const copied = await page.evaluate(() => navigator.clipboard.readText());
 assert(copied.startsWith(`${caption}\n\n`), "clipboard is missing the caption");
+const deadline = await send.getByText(/^Review before /).textContent();
+assert(copied.endsWith(deadline), "clipboard should include the displayed review deadline");
 const copiedLinks = copied.slice(caption.length).split("\n").filter((line) => line.startsWith("https://"));
 assert.deepEqual(copiedLinks, links, "clipboard should include both clip links in order");
 

@@ -39,7 +39,7 @@ export function Tutorial({ signedInAs, pictures }: { signedInAs?: string; pictur
       <ol className="grid grid-cols-1 gap-5">
         <Step n={1} title="Give every user a folder" code={uploadCode(person)} person={person}>
           <p>Save each video under its owner's folder in your own bucket. That's the only thing your app has to get right.</p>
-          <p>The videos stay in your bucket. Ice Lab reads them and keeps no copy.</p>
+          <p>Ice Lab reads the original videos directly from your bucket.</p>
         </Step>
 
         <Step n={2} title="Turn folders into tags" code={templateCode(person)} person={person}>

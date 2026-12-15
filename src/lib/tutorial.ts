@@ -37,10 +37,11 @@ const client = new IceLabMedia({ apiKey: process.env.ICELAB_API_KEY! });
 // again from your own login, never from the browser
 const userId = "${id}";
 
-const { results } = await client.search({
+const search = {
   query: "a close-up",
   tags: [\`user:\${userId}\`],
-});`;
+};
+const { results } = await client.search(search);`;
 
 export const showOwnerCode = ({ id, filename }: Person) => `for (const hit of results) {
   if (!hit.asset_id) continue;
