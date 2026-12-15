@@ -1,163 +1,80 @@
-# Solis Studio — AI Content Marketing Workflow (Ice Lab + AWS S3)
+# Describe the shot. Get the clip.
 
-A public reference app built with **TanStack Start, React 19, TypeScript, and `@ice-lab/media`** demonstrating an AI content-marketing video workflow powered by Ice Lab's zero-copy **AWS S3 data connector (`external_readonly`)**.
+An example app built with [Ice Lab](https://icelab.sh). Creators sign in, see their own videos, and type what they need to find the exact seconds. Each one only ever sees what's theirs. Their videos stay in your AWS S3 bucket, one folder each.
 
-Clone and run it immediately in **Demo Mode** (backed by 7 curated royalty-free creator & studio clips with real video playback), or drop in your `ICELAB_API_KEY` to connect directly to your own private AWS S3 bucket.
+**[Try it live](https://content-marketing-example.icelab.sh)**
 
-![Campaign brief search and video preview stage](./docs/screenshots/01-campaign-brief.png)
+[![Maya is signed in: a search box, and below it her own videos](./docs/screenshots/02-search.png)](https://content-marketing-example.icelab.sh)
 
-## What this example demonstrates
+## Run it
 
-A DTC brand keeps raw creator UGC and studio shoots in a private AWS S3 bucket (`s3://solis-raw-shoots/ugc/2026-q4/`). Marketers enter a campaign brief and move from raw footage to a Slack/WhatsApp-ready creative review card without uploading or copying a single source video file:
-
-1. **Connected S3 bucket status** (`GET /api/v1/storage/connections`) — verify bucket, prefix, region, and `external_readonly` zero-copy status without exposing AWS credentials.
-2. **Zero-copy S3 ingest** (`POST /api/v1/ingest` with `storage_mode: "external_readonly"`) — index raw takes directly from S3 in place (`pending → indexing → ready`).
-3. **Brief → Visual + spoken moment search** (`POST /api/v1/search`) — find exact timestamped moments matching visual actions, spoken lines, and on-screen text, with safe `Idempotency-Key` retries.
-4. **Grounded hook & caption drafting** (`POST /api/v1/assets/{asset_id}/ask`) — stream cited moments and social copy grounded directly in a shoot's frames and transcript.
-5. **Instant MP4 rough-cut export & review card** (`POST /api/v1/clips`) — cut free standalone H.264/AAC MP4 rough cuts (1-hour pre-signed URLs) and assemble a Slack or WhatsApp creative review brief.
-6. **Always-on UGC scout** (`POST / PATCH / GET /api/v1/monitors`) — watch newly indexed S3 uploads automatically and turn matched events into rough cuts in one click.
-
-Every action in the UI records the exact copyable `@ice-lab/media` TypeScript call in the built-in **SDK trace** slide-over drawer.
-
-## Screenshots
-
-| S3 bucket (`external_readonly`) | Review card (Slack / WhatsApp + MP4 cuts) |
-|---|---|
-| ![Connected AWS S3 bucket](./docs/screenshots/02-s3-bucket.png) | ![Exported rough cuts and Slack review card](./docs/screenshots/03-review-card.png) |
-
-| Always-on UGC scout (Monitors) | Live TypeScript SDK trace drawer |
-|---|---|
-| ![Always-on UGC monitors and matched feed](./docs/screenshots/04-ugc-scout.png) | ![Copyable @ice-lab/media SDK trace drawer](./docs/screenshots/05-sdk-trace-drawer.png) |
-
-## Quickstart
-
-### 1. Run immediately in Demo Mode (no API key required)
+You need Node 22.19.0 or newer and [pnpm](https://pnpm.io).
 
 ```sh
 git clone https://github.com/icelab-research/content-marketing-app.git
 cd content-marketing-app
 pnpm install
-pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Configure your Ice Lab key and bucket before starting the server. There’s no demo search: each query uses your account’s credits.
 
-### 2. Connect to your own Ice Lab organization & AWS S3 bucket (Live SDK Mode)
+## Use your own videos
 
-1. Connect your private AWS S3 bucket in **Ice Lab Console → Organization Settings → Data connectors** (read-only IAM user with `s3:GetObject`, `s3:ListBucket`, and `s3:GetBucketLocation`).
-2. Copy `.env.example` to `.env` and add your API key:
+1. Put each user's videos in their own folder in your bucket, like `creators/maya/makeup-coral.mp4`, with a `.jpg` of the same name for the picture.
+2. In the [Ice Lab console](https://console.icelab.sh), open **Organization Settings → Data connectors** and connect the bucket. Read-only access is enough. Ice Lab reads the originals from your bucket and stores thumbnails, transcripts and the search index. Check the connector guide for playback and clip retention.
+3. If your account has path templates, turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos and tags each with `user:<folder>`. Otherwise, use the ingest example in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
+4. List your users and their videos in [`src/shared/library.ts`](./src/shared/library.ts). In a real app, these come from your database.
+5. Copy the settings file and fill it in. `.env.example` says what each one is.
+
+   ```sh
+   cp .env.example .env
+   ```
+
+6. Run `pnpm dev`, open http://localhost:3000 and sign in as Maya, Claire or Tessa.
+
+Searching and captions use credits from your Ice Lab account. The keys stay on the server and never reach the browser.
+
+## Signing in
+
+The sign-in is pretend: anyone can be anyone. Swap the three functions in [`src/server/login.ts`](./src/server/login.ts) for your real login. Everything else asks them who's signed in, and never trusts the browser to say whose videos it wants.
+
+## How it works
+
+Each button calls one function in [`src/server/workflow.ts`](./src/server/workflow.ts), which calls Ice Lab:
+
+| In the app | Ice Lab API |
+|---|---|
+| Find clips | `POST /api/v1/search`, with the tag `user:<id>`, then `GET /api/v1/assets/{asset_id}` to check whose it is |
+| Use this clip | `POST /api/v1/clips` |
+| Write it for me | `POST /api/v1/ask` with one verified asset in `asset_ids` and the selected `start_ms` and `end_ms` |
+
+## Build your own
+
+The bottom of the [live page](https://content-marketing-example.icelab.sh) walks through it step by step: give every user a folder, turn folders into tags, search only that user's videos, and show whose video each result is. The same steps are in [`docs/aws-s3-content-marketing.mdx`](./docs/aws-s3-content-marketing.mdx).
+
+[![The four steps, each with code to copy](./docs/screenshots/05-step-by-step.png)](https://content-marketing-example.icelab.sh)
+
+The page itself is [`src/routes/index.tsx`](./src/routes/index.tsx). It's built with TanStack Start, React and Tailwind CSS.
+
+## Put it online
+
+The app runs on Cloudflare Workers. In [`wrangler.jsonc`](./wrangler.jsonc), change `routes` to your own domain, or delete it and set `workers_dev` to `true`. Then:
 
 ```sh
-cp .env.example .env
+pnpm exec wrangler login
+pnpm run deploy
 ```
 
-```env
-ICELAB_API_KEY=sk_live_...
-ICELAB_BASE_URL=https://api.icelab.sh
-ICELAB_INDEX=ugc-q4-launch
-```
-
-3. Restart `pnpm dev`. All Ice Lab API calls execute inside TanStack Start server functions (`src/server/workflow.ts`), so `ICELAB_API_KEY` never reaches the browser.
-
-## End-to-end TypeScript SDK flow
-
-```ts
-import { IceLabMedia } from "@ice-lab/media";
-
-const client = new IceLabMedia({
-  apiKey: process.env.ICELAB_API_KEY!,
-});
-
-// 1. Confirm connected zero-copy AWS S3 bucket
-const { connections } = await client.listStorageConnections();
-
-// 2. Index raw creator footage in place without copying bytes
-const { task_id } = await client.ingest({
-  source: "s3",
-  bucket_key: "ugc/2026-q4/couple-package-unboxing-reaction.mp4",
-  storage_mode: "external_readonly",
-  asset_id: "unboxing-reaction-01",
-  index: "ugc-q4-launch",
-  tags: ["ugc", "unboxing", "hook"],
-});
-const task = await client.pollTask(task_id, { intervalMs: 2_000 });
-if (task.status === "failed") throw new Error(task.error);
-
-// 3. Search a campaign brief across visual + spoken moments
-const { results } = await client.search(
-  {
-    query: "15s TikTok launch hook showing unboxing reaction and product close-up",
-    index: "ugc-q4-launch",
-    types: ["video", "transcript"],
-    threshold: 0.65,
-    limit: 12,
-  },
-  { idempotencyKey: crypto.randomUUID() },
-);
-
-// 4. Draft grounded hook & caption from the top shoot (SSE)
-for await (const evt of client.askAsset(results[0]!.asset_id!, {
-  question: "Draft a 15-second TikTok hook grounded in what happens on camera.",
-  index: "ugc-q4-launch",
-})) {
-  if (evt.event === "text") process.stdout.write(evt.data.text);
-}
-
-// 5. Cut a standalone MP4 rough cut (free)
-const clip = await client.createClip({
-  asset_id: results[0]!.asset_id!,
-  index: "ugc-q4-launch",
-  start_ms: results[0]!.start_ms,
-  end_ms: results[0]!.end_ms,
-});
-
-// 6. Keep scouting newly uploaded S3 takes automatically
-await client.createMonitor({
-  text: "creator opens package with genuine surprise reaction",
-  slug: "unboxing-reaction-hook",
-  index: "ugc-q4-launch",
-  threshold: 0.72,
-});
-```
-
-## Project structure
-
-```text
-src/
-  routes/
-    __root.tsx           # TanStack Start document shell & typography
-    index.tsx            # 4-stage content-marketing workbench
-  server/
-    icelab-sdk.ts        # @ice-lab/media client wrapper (server-only)
-    workflow.ts          # TanStack Start createServerFn handlers
-    demo-catalog.ts      # Curated royalty-free Mixkit clips & brief scorer
-  components/
-    TopBar.tsx           # Navigation tabs, S3 bucket pill, Demo/Live switch
-    BriefSearchPanel.tsx # Campaign brief composer, ranked hits, video stage, Ask Video
-    S3BucketPanel.tsx    # Connected bucket summary & zero-copy external_readonly ingest
-    ReviewCardPanel.tsx  # Exported MP4 rough cuts + Slack / WhatsApp review card
-    UgcScoutPanel.tsx    # Always-on monitors + matched S3 upload feed
-    SdkTraceDrawer.tsx   # Native <dialog> slide-over trace of live SDK snippets
-docs/
-  screenshots/           # Verified desktop & mobile screenshots
-  aws-s3-content-marketing.mdx  # Ready-to-drop docs.icelab.sh sub-page draft
-scripts/
-  verify-and-screenshot.mjs     # Headless Playwright E2E + screenshot capture
-```
-
-## Verification
+Put your settings in as secrets, one at a time:
 
 ```sh
-pnpm typecheck
-pnpm build
-pnpm dev &
-APP_URL=http://127.0.0.1:3000 node scripts/verify-and-screenshot.mjs
+pnpm exec wrangler secret put ICELAB_API_KEY
 ```
 
-## Media attribution
+Do the same for `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. For buckets outside `us-east-1`, set `S3_REGION` to the bucket's region as a Worker variable or secret. The app defaults to `us-east-1` when it is unset.
 
-Demo mode uses royalty-free lifestyle, skincare, unboxing, and creator studio clips served from [Mixkit](https://mixkit.co/license/#videoFree) under the Mixkit Free Video License.
+The pretend login means anyone who visits can spend your credits. [`wrangler.jsonc`](./wrangler.jsonc) sets approximate per-visitor limits for searches, clips and captions, plus a shared limit for each Cloudflare location. Put a real login in front of it before you rely on that.
 
-## License
+## Credits
 
-MIT
+The videos are from [Wikimedia Commons](https://commons.wikimedia.org) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0), and each one names who made it. Solis, Maya, Claire and Tessa are made up, and the people in the videos have nothing to do with this app. The code is [MIT licensed](./LICENSE).
