@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { createFileRoute, useRouter, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useRouter, useRouterState } from "@tanstack/react-router";
 import { Code } from "lucide-react";
 import { BucketMark } from "../components/BucketBuddy";
 import { ClipCard } from "../components/ClipCard";
@@ -48,11 +48,12 @@ function HomePage() {
   const { user, videos, pictures, search } = Route.useLoaderData();
   const router = useRouter();
   const navigate = Route.useNavigate();
-  const [loginBusy, setLoginBusy] = useState(false);
+  const [changingUser, setChangingUser] = useState(false);
+  const loginBusy = !useHydrated() || changingUser;
   const [loginProblem, setLoginProblem] = useState<string>();
 
   async function changeUser(change: () => Promise<unknown>) {
-    setLoginBusy(true);
+    setChangingUser(true);
     setLoginProblem(undefined);
     try {
       await change();
@@ -65,7 +66,7 @@ function HomePage() {
     } catch (error) {
       setLoginProblem(error instanceof Error ? error.message : "Couldn't change sign-in. Try again.");
     } finally {
-      setLoginBusy(false);
+      setChangingUser(false);
     }
   }
 
