@@ -22,19 +22,12 @@ export async function createClip(
 
 /** asks about one video and returns the written answer. */
 export async function askAsset(lab: IceLab, assetId: string, question: string): Promise<string> {
-  const res = await post(lab, `/api/v1/assets/${encodeURIComponent(assetId)}/ask`, { question });
-  let text = "";
-  // the answer arrives as server-sent events: pieces of text, then "done" with the checked version
-  for (const event of (await res.text()).split(/\r?\n\r?\n/)) {
-    const name = event.match(/^event: ?(.*)$/m)?.[1];
-    const data = event.match(/^data: ?(.*)$/m)?.[1];
-    if (!data || (name !== "text" && name !== "done")) continue;
-    const { text: piece } = JSON.parse(data) as { text?: string };
-    if (name === "text") text += piece ?? "";
-    else if (piece) text = piece;
+  const res = await post(lab, "/api/v1/ask", { question, asset_ids: [assetId], answer: "always" });
+  const { answer } = await res.json() as { answer?: { status: string; text?: string } | null };
+  if (answer?.status !== "ok" || !answer.text?.trim()) {
+    throw new Error("Ice Lab didn't write anything for this video. Try again.");
   }
-  if (!text) throw new Error("Ice Lab didn't write anything for this video. Try again.");
-  return text;
+  return answer.text;
 }
 
 async function post({ apiKey, baseUrl }: IceLab, path: string, body: unknown) {

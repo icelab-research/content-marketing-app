@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { LIBRARY, USERS, userTag, type Video } from "../shared/library";
+import { firstVideoOf, LIBRARY, USERS, userTag, type Video } from "../shared/library";
 import type { ClipLink, Moment, Studio } from "../shared/types";
 import { videoLinks } from "./bucket";
 import { askAsset, createClip, iceLab } from "./icelab";
@@ -27,10 +27,11 @@ async function ownVideo(assetId: string, userId: string): Promise<Video | null> 
   return videosOf(userId).find(({ filename }) => filename === metadata.original_filename) ?? null;
 }
 
-async function requireOwnVideo(assetId: string) {
-  const video = await ownVideo(assetId, requireUser().id);
+async function requireOwnVideo(assetId: string, action: "clip" | "caption") {
+  const user = requireUser();
+  await checkLimit(action);
+  const video = await ownVideo(assetId, user.id);
   if (!video) throw new Error("That video isn't in your library.");
-  return video;
 }
 
 export const signInFn = createServerFn({ method: "POST" })
@@ -48,7 +49,10 @@ export const getStudioFn = createServerFn({ method: "GET" }).handler(async (): P
         return { title, filename, added_on, duration_ms, author, page, ...(await videoLinks(video)) };
       }),
     ),
-    Promise.all(USERS.map(async ({ id }) => [id, (await videoLinks(videosOf(id)[0]!)).thumbnail_url] as const)),
+    Promise.all(USERS.flatMap(({ id }) => {
+      const video = firstVideoOf(id);
+      return video ? [videoLinks(video).then(({ thumbnail_url }) => [id, thumbnail_url] as const)] : [];
+    })),
   ]);
   return { user, videos, pictures: Object.fromEntries(pictures) };
 });
@@ -93,16 +97,14 @@ export const cutClipFn = createServerFn({ method: "POST" })
     end_ms: Number(end_ms),
   }))
   .handler(async ({ data }): Promise<ClipLink> => {
-    await requireOwnVideo(data.asset_id);
-    await checkLimit("clip");
+    await requireOwnVideo(data.asset_id, "clip");
     return createClip(iceLab(), data);
   });
 
 export const writeCaptionFn = createServerFn({ method: "POST" })
   .validator((assetId: string) => String(assetId))
   .handler(async ({ data: assetId }): Promise<string> => {
-    await requireOwnVideo(assetId);
-    await checkLimit("caption");
+    await requireOwnVideo(assetId, "caption");
     const text = await askAsset(iceLab(), assetId, "Write a short, friendly social caption for this video. Two sentences at most.");
     // drop the [1] style citations, they mean nothing in a post
     return text.replace(/\s*\[\d+\]/g, "");

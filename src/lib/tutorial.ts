@@ -1,9 +1,9 @@
-import { LIBRARY, USERS } from "../shared/library";
+import { firstVideoOf, USERS } from "../shared/library";
 
 /** this app's users, each with the first of their videos. */
-export const PEOPLE = USERS.map(({ id, name }) => {
-  const video = LIBRARY.find(({ user_id }) => user_id === id)!;
-  return { id, name, filename: video.filename };
+export const PEOPLE = USERS.flatMap(({ id, name }) => {
+  const video = firstVideoOf(id);
+  return video ? [{ id, name, filename: video.filename }] : [];
 });
 
 export type Person = (typeof PEOPLE)[number];
@@ -43,7 +43,9 @@ const { results } = await client.search({
 });`;
 
 export const showOwnerCode = ({ id, filename }: Person) => `for (const hit of results) {
-  const { metadata } = await client.getAsset(hit.asset_id!);
+  if (!hit.asset_id) continue;
+  const { metadata } = await client.getAsset(hit.asset_id);
+  if (metadata?.user !== userId) continue;
   console.log(metadata?.user, metadata?.original_filename);
   // "${id}" "${filename}"
 }`;

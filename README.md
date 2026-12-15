@@ -22,7 +22,7 @@ Configure your Ice Lab key and bucket before starting the server. There’s no d
 
 1. Put each user's videos in their own folder in your bucket, like `creators/maya/makeup-coral.mp4`, with a `.jpg` of the same name for the picture.
 2. In the [Ice Lab console](https://console.icelab.sh), open **Organization Settings → Data connectors** and connect the bucket. Read-only access is enough. Ice Lab keeps thumbnails, transcripts and the search index, never a copy of the video.
-3. Once path templates are available, turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos itself and tags each with `user:<folder>`, as in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
+3. If your account has path templates, turn on auto sync with the folder `creators/` and the path template `{user}/{filename}`. Ice Lab finds the videos and tags each with `user:<folder>`. Otherwise, use the ingest example in [step 2 of the tutorial](./docs/aws-s3-content-marketing.mdx#step-2-turn-folders-into-tags).
 4. List your users and their videos in [`src/shared/library.ts`](./src/shared/library.ts). In a real app, these come from your database.
 5. Copy the settings file and fill it in. `.env.example` says what each one is.
 
@@ -46,7 +46,7 @@ Each button calls one function in [`src/server/workflow.ts`](./src/server/workfl
 |---|---|
 | Find clips | `POST /api/v1/search`, with the tag `user:<id>`, then `GET /api/v1/assets/{asset_id}` to check whose it is |
 | Use this clip | `POST /api/v1/clips` |
-| Write it for me | `POST /api/v1/assets/{asset_id}/ask` |
+| Write it for me | `POST /api/v1/ask` with one verified asset in `asset_ids` |
 
 ## Build your own
 
@@ -71,7 +71,9 @@ Put your settings in as secrets, one at a time:
 pnpm exec wrangler secret put ICELAB_API_KEY
 ```
 
-Do the same for `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. The pretend login means anyone who visits can spend your credits, so [`wrangler.jsonc`](./wrangler.jsonc) limits each visitor to a few searches, clips and captions a minute. Put a real login in front of it before you rely on that.
+Do the same for `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. For buckets outside `us-east-1`, set `S3_REGION` to the bucket's region as a Worker variable or secret. The app defaults to `us-east-1` when it is unset.
+
+The pretend login means anyone who visits can spend your credits. [`wrangler.jsonc`](./wrangler.jsonc) sets approximate per-visitor limits for searches, clips and captions, plus a shared limit for each Cloudflare location. Put a real login in front of it before you rely on that.
 
 ## Credits
 

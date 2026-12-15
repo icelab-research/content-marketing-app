@@ -11,12 +11,14 @@ import { quietButtonStyles } from "../components/styles";
 import { Tutorial } from "../components/Tutorial";
 import { cutClipFn, getStudioFn, searchFn, signInFn, signOutFn, writeCaptionFn } from "../server/workflow";
 import type { User } from "../shared/library";
-import type { Clip, Moment, StudioVideo } from "../shared/types";
+import type { Clip, Moment, Studio as StudioData } from "../shared/types";
 
 const REPO_URL = "https://github.com/icelab-research/content-marketing-app";
 const FIRST_PAGE = 3;
 
 type SearchParams = { q?: string };
+type Results = { query: string; moments: Moment[] };
+type SearchAttempt = { results: Results; failure?: never } | { results?: never; failure: { id: string; message: string } };
 
 export const Route = createFileRoute("/")({
   validateSearch: ({ q }: Record<string, unknown>): SearchParams => ({
@@ -24,48 +26,47 @@ export const Route = createFileRoute("/")({
   }),
   loaderDeps: ({ search }) => search,
   // the search runs here, so a shared link or the back button shows the same clips
-  loader: async ({ deps: { q } }) => {
-    const studio = await getStudioFn();
-    if (!studio.user || !q) return { ...studio, moments: null };
+  loader: async ({ deps: { q }, abortController }): Promise<StudioData & { search: SearchAttempt | null }> => {
+    const { signal } = abortController;
+    const studio = await getStudioFn({ signal });
+    if (!studio.user || !q) return { ...studio, search: null };
     try {
-      return { ...studio, moments: await searchFn({ data: q }) };
+      signal.throwIfAborted();
+      const moments = await searchFn({ data: q, signal });
+      return { ...studio, search: { results: { query: q, moments } } };
     } catch (error) {
-      return { ...studio, moments: null, problem: error instanceof Error ? error.message : "Search didn't work." };
+      signal.throwIfAborted();
+      // the same message can come from a new attempt after the last one was dismissed
+      const failure = { id: crypto.randomUUID(), message: error instanceof Error ? error.message : "Search didn't work." };
+      return { ...studio, search: { failure } };
     }
   },
   component: HomePage,
 });
 
-/** runs one server call: marks it busy and shows what went wrong. */
-type Run = <T>(name: string, call: () => Promise<T>, onDone: (result: T) => void) => Promise<void>;
-
 function HomePage() {
-  const data = Route.useLoaderData();
-  const { user, videos, pictures } = data;
+  const { user, videos, pictures, search } = Route.useLoaderData();
   const router = useRouter();
   const navigate = Route.useNavigate();
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [problem, setProblem] = useState<string>();
-  const searchProblem = "problem" in data ? data.problem : undefined;
-  useEffect(() => setProblem(searchProblem), [searchProblem]);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginProblem, setLoginProblem] = useState<string>();
 
-  const run: Run = async (name, call, onDone) => {
-    setBusy((all) => new Set(all).add(name));
-    setProblem(undefined);
+  async function changeUser(change: () => Promise<unknown>) {
+    setLoginBusy(true);
+    setLoginProblem(undefined);
     try {
-      onDone(await call());
+      await change();
+      // discard searches cached under the former login, including the match we navigate away from
+      router.clearCache();
+      await navigate({ search: {} });
+      await router.invalidate({ sync: true });
+      router.clearCache();
+      window.scrollTo({ top: 0 });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "That didn't work. Try again.");
+      setLoginProblem(error instanceof Error ? error.message : "Couldn't change sign-in. Try again.");
     } finally {
-      setBusy((all) => new Set([...all].filter((item) => item !== name)));
+      setLoginBusy(false);
     }
-  };
-
-  function changeUser(change: () => Promise<unknown>) {
-    // the last person's search goes with them
-    return run("login", () => change().then(() => navigate({ search: {} })).then(() => router.invalidate()), () =>
-      window.scrollTo({ top: 0 }),
-    );
   }
 
   return (
@@ -79,7 +80,7 @@ function HomePage() {
           {user && (
             <button
               type="button"
-              disabled={busy.has("login")}
+              disabled={loginBusy}
               onClick={() => void changeUser(() => signOutFn())}
               className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}
             >
@@ -98,10 +99,17 @@ function HomePage() {
       <main className="grid grid-cols-1 gap-[clamp(56px,7vw,96px)] pb-[clamp(56px,7vw,96px)]">
         {user ? (
           // a new key per user, so nothing of the last one is left on screen
-          <Studio key={`studio-${user.id}`} user={user} videos={videos} moments={data.moments} busy={busy} run={run} />
+          <Studio
+            key={`studio-${user.id}`}
+            user={user}
+            videos={videos}
+            attempt={search}
+            loginBusy={loginBusy}
+            showFeedback={!loginBusy && !loginProblem}
+          />
         ) : (
           <SignInHero
-            busy={busy.has("login")}
+            busy={loginBusy}
             onSignIn={(userId) => void changeUser(() => signInFn({ data: userId }))}
           />
         )}
@@ -115,49 +123,85 @@ function HomePage() {
         </p>
       </footer>
 
-      <div role="status" aria-live="polite" className="fixed inset-x-4 bottom-5 z-10 flex justify-center">
-        {problem && (
-          <p className="flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop border-error-border bg-error-surface text-error-text">
-            <span className="min-w-0 break-words">{problem}</span>
-            <button
-              type="button"
-              onClick={() => setProblem(undefined)}
-              className="min-h-11 shrink-0 px-3 underline underline-offset-4"
-            >
-              Close
-            </button>
-          </p>
-        )}
-      </div>
+      {(!user || loginProblem) && <Feedback problem={loginProblem} onClose={() => setLoginProblem(undefined)} />}
     </>
+  );
+}
+
+function Feedback({ problem, onClose }: { problem?: string; onClose: () => void }) {
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-5 z-10 flex justify-center">
+      {problem && (
+        <p className="pointer-events-auto flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop border-error-border bg-error-surface text-error-text">
+          <span className="min-w-0 break-words">{problem}</span>
+          <button type="button" onClick={onClose} className="min-h-11 shrink-0 px-3 underline underline-offset-4">
+            Close
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 
 type StudioProps = {
   user: User;
-  videos: StudioVideo[];
-  /** null means nobody has searched yet. */
-  moments: Moment[] | null;
-  busy: ReadonlySet<string>;
-  run: Run;
+  videos: StudioData["videos"];
+  attempt: SearchAttempt | null;
+  loginBusy: boolean;
+  showFeedback: boolean;
 };
 
-function Studio({ user, videos, moments, busy, run }: StudioProps) {
-  const { q: query = "" } = Route.useSearch();
+function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps) {
+  const router = useRouter();
   const navigate = Route.useNavigate();
-  const searching = useRouterState({ select: (state) => state.isLoading });
+  const searching = useRouterState({
+    select: (state) => state.isLoading && Boolean((state.location.search as SearchParams).q),
+  });
   // the box follows the url even before its search is done, so back mid-search puts the old words back
   const typed = useRouterState({ select: (state) => (state.location.search as SearchParams).q ?? "" });
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [problem, setProblem] = useState(attempt?.failure?.message);
+  const failure = attempt?.failure;
+  useEffect(() => setProblem(failure?.message), [failure]);
+
+  const [lastResults, setLastResults] = useState<Results>();
+  const results = attempt?.results ?? (failure ? lastResults : undefined);
+  const successfulResults = attempt?.results;
+  useEffect(() => {
+    if (successfulResults || !failure) setLastResults(successfulResults);
+  }, [successfulResults, failure]);
+
   const [shownFor, setShownFor] = useState<string>();
-  const showAll = shownFor === query;
+  const [renewedLibrary, setRenewedLibrary] = useState<{ source: typeof videos; videos: typeof videos }>();
   const [picked, setPicked] = useState<Clip[]>([]);
   // a written caption belongs to its clip: take the clip away and the caption goes too
   const [draft, setDraft] = useState<{ text: string; clipId?: string }>({ text: "" });
   const captionSource = useRef<Clip | null>(null);
   const clipList = useRef<HTMLUListElement>(null);
 
+  async function run<T>(name: string, call: () => Promise<T>, onDone: (result: T) => void) {
+    setBusy((all) => new Set(all).add(name));
+    setProblem(undefined);
+    try {
+      onDone(await call());
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "That didn't work. Try again.");
+    } finally {
+      setBusy((all) => new Set([...all].filter((item) => item !== name)));
+    }
+  }
+
   function search(text: string) {
-    void navigate({ search: { q: text.trim() || undefined } });
+    if (loginBusy) return;
+    const q = text.trim() || undefined;
+    if (q && q === typed) void router.invalidate({ sync: true });
+    else void navigate({ search: { q } });
+  }
+
+  function refreshLibrary() {
+    return run("refresh", () => getStudioFn(), (studio) => {
+      if (studio.user?.id === user.id) setRenewedLibrary({ source: videos, videos: studio.videos });
+    });
   }
 
   function unpick(id: string) {
@@ -191,23 +235,25 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
   }
 
   function showMore() {
-    flushSync(() => setShownFor(query));
+    flushSync(() => setShownFor(results?.query));
     // the button is gone now, so carry keyboard users on to the first new clip
     clipList.current?.children[FIRST_PAGE]?.querySelector("button")?.focus();
   }
 
-  const shown = showAll ? moments : moments?.slice(0, FIRST_PAGE);
+  const moments = results?.moments;
+  const shown = shownFor === results?.query ? moments : moments?.slice(0, FIRST_PAGE);
   const caption = draft.clipId && !picked.some(({ id }) => id === draft.clipId) ? "" : draft.text;
 
   return (
     <>
       <SearchHero user={user} query={typed} searching={searching} onSearch={search} />
 
-      {moments && shown && (
+      {results && moments && shown && (
         <section className="px-gutter" aria-labelledby="clips-title">
-          <h2 id="clips-title" className="mb-8">
+          <h2 id="clips-title" className="mb-2">
             {moments.length > 0 ? "Pick your favorites" : "No luck this time"}
           </h2>
+          <p className="mb-8 break-words text-muted">Results for “{results.query}”</p>
           {moments.length === 0 && <p className="text-muted">None of your videos look like that. Try other words.</p>}
           <ul ref={clipList} className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {shown.map((moment) => (
@@ -248,8 +294,14 @@ function Studio({ user, videos, moments, busy, run }: StudioProps) {
         <h2 id="library-title" className="mb-8">
           Your videos
         </h2>
-        <Library videos={videos} />
+        <Library
+          videos={renewedLibrary?.source === videos ? renewedLibrary.videos : videos}
+          refreshing={busy.has("refresh") || loginBusy}
+          onRefresh={() => void refreshLibrary()}
+        />
       </section>
+
+      {showFeedback && <Feedback problem={problem} onClose={() => setProblem(undefined)} />}
     </>
   );
 }

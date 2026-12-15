@@ -38,7 +38,7 @@ await new S3Client({}).send(
 
 ## Step 2: Turn folders into tags
 
-In [**Console → Organization Settings → Data connectors**](https://console.icelab.sh/settings/org?tab=connectors), open your bucket and turn on **auto sync** with:
+If your account supports path templates, go to [**Console → Organization Settings → Data connectors**](https://console.icelab.sh/settings/org?tab=connectors), open your bucket and turn on **auto sync** with:
 
 ```text
 Folder:        creators/
@@ -54,31 +54,37 @@ metadata: { user: "maya", original_filename: "makeup-coral.mp4" }
 
 The preview in the Console shows what each file will get before you save.
 
-You don't have to call ingest. Use [`POST /api/v1/ingest`](/docs/api/ingest) only when a video should be searchable right away, or to add tags the folders don't hold:
-
-```ts
-await client.ingest({
-  source: "s3",
-  bucket_key: "creators/maya/makeup-coral.mp4",
-  storage_mode: "external_readonly",
-  tags: ["user:maya"],
-  metadata: { user: "maya", original_filename: "makeup-coral.mp4" },
-});
-```
-
-<Note tone="info">
-Auto sync with path templates is rolling out. Until your account has it, **Scan bucket** finds the videos but doesn't tag them, so add the tag with ingest as above.
-</Note>
-
-## Step 3: Search only their videos
-
-A video has to match every tag, so Maya never sees anyone else's. Set the user from your own login, on your server. If the browser could choose it, people could search each other's videos.
+Call [`POST /api/v1/ingest`](/docs/api/ingest) to add a video without waiting for the next sync or to add tags the folders don't hold. Ingest starts indexing. Wait for the task to finish before searching for the video.
 
 ```ts
 import { IceLabMedia } from "@ice-lab/media";
 
 const client = new IceLabMedia({ apiKey: process.env.ICELAB_API_KEY! });
 
+const video = {
+  source: "s3" as const,
+  asset_id: "maya-makeup-coral",
+  bucket_key: "creators/maya/makeup-coral.mp4",
+  storage_mode: "external_readonly",
+  tags: ["user:maya"],
+  metadata: { user: "maya", original_filename: "makeup-coral.mp4" },
+};
+const { task_id } = await client.ingest(video);
+const task = await client.pollTask(task_id, { intervalMs: 2_000, timeoutMs: 120_000 });
+if (task.status === "failed") throw new Error(task.error ?? "Video indexing failed.");
+```
+
+If polling times out, check the same task again before searching or submitting the video again. Generate the `user:` tag from the signed-in user's ID on your server. Reject user-provided names, filenames, and picked tags that start with `user:`, and set ownership metadata on the server.
+
+<Note tone="info">
+If your account lacks path templates, **Scan bucket** finds the videos but doesn't tag them, so add the tag with ingest as above.
+</Note>
+
+## Step 3: Search only their videos
+
+The ownership tag narrows Maya's search. Set the user from your own login, on your server, and verify the owner of each match in the next step.
+
+```ts
 // again from your own login, never from the browser
 const userId = "maya";
 
@@ -94,13 +100,15 @@ Look up each result to get back the folder and file name Ice Lab saved in step 2
 
 ```ts
 for (const hit of results) {
-  const { metadata } = await client.getAsset(hit.asset_id!);
+  if (!hit.asset_id) continue;
+  const { metadata } = await client.getAsset(hit.asset_id);
+  if (metadata?.user !== userId) continue;
   console.log(metadata?.user, metadata?.original_filename);
   // "maya" "makeup-coral.mp4"
 }
 ```
 
-`getAsset` returns any video in your account. Before you cut a clip or write a caption, check that `metadata.user` is the signed-in user, as this app does.
+`getAsset` can return videos across your account. Check that `metadata.user` is the signed-in user before you show a search result, cut a clip, or write a caption, as this app does.
 
 ## Related
 

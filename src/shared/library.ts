@@ -80,6 +80,10 @@ export const LIBRARY: Video[] = [
   }),
 ];
 
+export function firstVideoOf(userId: string) {
+  return LIBRARY.find(({ user_id }) => user_id === userId);
+}
+
 function video(
   user_id: string,
   name: string,

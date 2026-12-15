@@ -6,7 +6,8 @@ import { cardStyles, quietButtonStyles } from "./styles";
 
 /** starts on whoever is signed in. */
 export function Tutorial({ signedInAs, pictures }: { signedInAs?: string; pictures: Record<string, string> }) {
-  const [person, setPerson] = useState(PEOPLE.find(({ id }) => id === signedInAs) ?? PEOPLE[0]!);
+  const [person, setPerson] = useState(PEOPLE.find(({ id }) => id === signedInAs) ?? PEOPLE[0]);
+  if (!person) return null;
 
   return (
     <section className="px-gutter" aria-labelledby="tutorial-title">
@@ -16,7 +17,7 @@ export function Tutorial({ signedInAs, pictures }: { signedInAs?: string; pictur
       <p className="mt-4 text-muted">How this app keeps each user's videos apart, from upload to search.</p>
 
       <fieldset className="mb-8 mt-8 flex flex-wrap items-center gap-2">
-        <legend className="mb-3 font-semibold">This app has three users. Who's asking?</legend>
+        <legend className="mb-3 font-semibold">Who's asking?</legend>
         {PEOPLE.map((item) => (
           <label
             key={item.id}
@@ -43,17 +44,17 @@ export function Tutorial({ signedInAs, pictures }: { signedInAs?: string; pictur
 
         <Step n={2} title="Turn folders into tags" code={templateCode(person)} person={person}>
           <p>
-            Connect the bucket once in the Console and turn on <b>auto sync</b>. Ice Lab finds new videos by itself and tags
-            each one with the folder it's in.
+            If your account has path templates, turn on <b>auto sync</b> in the Console and use the template shown here.
+            Ice Lab finds new videos and tags each one with the folder it's in.
           </p>
           <p>
-            You don't have to call <b>ingest</b>. Use it only when a video should be searchable right away, or to add your own
-            tags.
+            Without path templates, call <b>ingest</b> with the tag and metadata shown here. Wait for indexing to finish
+            before you search.
           </p>
         </Step>
 
         <Step n={3} title="Search only their videos" code={searchCode(person)} person={person}>
-          <p>A video has to match every tag, so {person.name} never sees anyone else's.</p>
+          <p>The ownership tag narrows the search to {person.name}'s videos. The next step checks who owns each match.</p>
           <ul className="grid grid-cols-1 gap-3 pt-2 text-ink">
             {PEOPLE.map((item) => {
               const visible = item.id === person.id;
@@ -76,7 +77,7 @@ export function Tutorial({ signedInAs, pictures }: { signedInAs?: string; pictur
 
         <Step n={4} title="Show whose video it is" code={showOwnerCode(person)} person={person}>
           <p>Look up each result to get back the folder and file name Ice Lab saved in step 2.</p>
-          <p>This app checks the folder again before it cuts a clip, so a wrong tag can't leak a video.</p>
+          <p>This app checks the owner before showing a result, cutting a clip, or writing a caption.</p>
         </Step>
       </ol>
     </section>
