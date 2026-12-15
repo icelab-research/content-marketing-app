@@ -114,9 +114,9 @@ function Step({ n, title, code, person, children }: StepProps) {
 
 /** colors every quoted string about this user, so you can see what changes between users. */
 function markPerson(code: string, { id, name, filename }: Person) {
-  const words = [id, name, filename].join("|");
-  return code.split(new RegExp(`("[^"\\n]*(?:${words})[^"\\n]*")`)).map((part, i) =>
-    i % 2 ? (
+  const words = [id, name, filename];
+  return code.split(/("[^"\n]*")/).map((part, i) =>
+    i % 2 && words.some((word) => part.includes(word)) ? (
       <span key={i} className="text-mint">
         {part}
       </span>

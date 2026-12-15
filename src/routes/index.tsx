@@ -200,7 +200,10 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
 
   function refreshLibrary() {
     return run("refresh", () => getStudioFn(), (studio) => {
-      if (studio.user?.id !== user.id) return;
+      if (studio.user?.id !== user.id) {
+        setProblem("Your sign-in changed. Reload the page to open your current library.");
+        return;
+      }
       setRenewedLibrary((previous) => ({
         source: videos,
         videos: studio.videos,
