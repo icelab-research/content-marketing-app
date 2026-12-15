@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { ActionButton } from "./ActionButton";
 import { buttonStyles } from "./styles";
 
 type CopyButtonProps = { text: string; label: string; className?: string; expiresAt?: number };
@@ -41,11 +42,11 @@ export function CopyButton({ text, label, expiresAt, className = buttonStyles }:
 
   const Icon = status === "copied" ? Check : Copy;
   return (
-    <button type="button" onClick={copy} className={className}>
+    <ActionButton onClick={copy} className={className}>
       <Icon size={18} strokeWidth={2.75} aria-hidden="true" />
       <span aria-live="polite">
         {status === "copied" ? "Copied" : status === "failed" ? "Couldn't copy" : label}
       </span>
-    </button>
+    </ActionButton>
   );
 }

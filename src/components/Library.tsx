@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ActionButton } from "./ActionButton";
 import { formatDay, timecode } from "../lib/format";
 import type { StudioVideo } from "../shared/types";
 import { cardStyles, quietButtonStyles } from "./styles";
@@ -15,9 +16,9 @@ export function Library({ videos, refreshing, onRefresh }: LibraryProps) {
       {videos.some(({ playback_url }) => playback_url === failedSource) && (
         <div className="mb-5 flex flex-wrap items-center gap-3">
           <p className="text-muted">A video couldn't play.</p>
-          <button type="button" disabled={refreshing} onClick={onRefresh} className={quietButtonStyles}>
+          <ActionButton disabled={refreshing} onClick={onRefresh} className={quietButtonStyles}>
             {refreshing ? "Refreshing video links" : "Refresh video links"}
-          </button>
+          </ActionButton>
         </div>
       )}
       <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">

@@ -1,4 +1,5 @@
 import { Sparkles, X } from "lucide-react";
+import { ActionButton } from "./ActionButton";
 import { formatRange } from "../lib/format";
 import type { Clip } from "../shared/types";
 import { CopyButton } from "./CopyButton";
@@ -52,14 +53,13 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
                 </span>
                 <span className="block text-[16px] font-normal tabular-nums text-muted">{formatRange(clip)}</span>
               </a>
-              <button
-                type="button"
+              <ActionButton
                 aria-label={`Remove ${clip.heading}, ${formatRange(clip)}`}
                 onClick={() => onRemove(clip.id)}
                 className="grid size-11 shrink-0 place-items-center rounded-full transition-colors duration-150 hover:bg-canvas-deep"
               >
                 <X size={20} strokeWidth={2.5} aria-hidden="true" />
-              </button>
+              </ActionButton>
             </li>
           ))}
         </ul>
@@ -85,10 +85,10 @@ export function SendCard({ clips, caption, writing, onCaptionChange, onWrite, on
             label="Copy message"
             expiresAt={expiresAt}
           />
-          <button type="button" onClick={onWrite} disabled={writing} className={quietButtonStyles}>
+          <ActionButton onClick={onWrite} disabled={writing} className={quietButtonStyles}>
             <Sparkles size={18} strokeWidth={2.5} aria-hidden="true" />
             {writing ? "Watching the clip" : "Write it for me"}
-          </button>
+          </ActionButton>
         </div>
       </div>
     </div>

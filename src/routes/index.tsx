@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { createFileRoute, useHydrated, useRouter, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, useRouter, useRouterState } from "@tanstack/react-router";
 import { Code } from "lucide-react";
+import { ActionButton } from "../components/ActionButton";
 import { BucketMark } from "../components/BucketBuddy";
 import { ClipCard } from "../components/ClipCard";
 import { SearchHero, SignInHero } from "../components/Hero";
@@ -48,12 +49,11 @@ function HomePage() {
   const { user, videos, pictures, search } = Route.useLoaderData();
   const router = useRouter();
   const navigate = Route.useNavigate();
-  const [changingUser, setChangingUser] = useState(false);
-  const loginBusy = !useHydrated() || changingUser;
+  const [loginBusy, setLoginBusy] = useState(false);
   const [loginProblem, setLoginProblem] = useState<string>();
 
   async function changeUser(change: () => Promise<unknown>) {
-    setChangingUser(true);
+    setLoginBusy(true);
     setLoginProblem(undefined);
     try {
       await change();
@@ -66,7 +66,7 @@ function HomePage() {
     } catch (error) {
       setLoginProblem(error instanceof Error ? error.message : "Couldn't change sign-in. Try again.");
     } finally {
-      setChangingUser(false);
+      setLoginBusy(false);
     }
   }
 
@@ -79,14 +79,13 @@ function HomePage() {
         </p>
         <div className="flex gap-2">
           {user && (
-            <button
-              type="button"
+            <ActionButton
               disabled={loginBusy}
               onClick={() => void changeUser(() => signOutFn())}
               className={`${quietButtonStyles} whitespace-nowrap max-sm:px-4`}
             >
               Sign out
-            </button>
+            </ActionButton>
           )}
           <a href={REPO_URL} className={`${quietButtonStyles} whitespace-nowrap ${user ? "max-sm:hidden" : "max-sm:px-4"}`}>
             <Code size={18} strokeWidth={2.75} aria-hidden="true" />
@@ -135,9 +134,9 @@ function Feedback({ problem, onClose }: { problem?: string; onClose: () => void 
       {problem && (
         <p className="pointer-events-auto flex max-w-[640px] animate-rise items-center gap-3 rounded-card border-2 py-2 pl-5 pr-2 font-semibold shadow-pop border-error-border bg-error-surface text-error-text">
           <span className="min-w-0 break-words">{problem}</span>
-          <button type="button" onClick={onClose} className="min-h-11 shrink-0 px-3 underline underline-offset-4">
+          <ActionButton onClick={onClose} className="min-h-11 shrink-0 px-3 underline underline-offset-4">
             Close
-          </button>
+          </ActionButton>
         </p>
       )}
     </div>
@@ -277,9 +276,9 @@ function Studio({ user, videos, attempt, loginBusy, showFeedback }: StudioProps)
             ))}
           </ul>
           {moments.length > shown.length && (
-            <button type="button" onClick={showMore} className={`${quietButtonStyles} mt-6`}>
+            <ActionButton onClick={showMore} className={`${quietButtonStyles} mt-6`}>
               Show {moments.length - shown.length} more
-            </button>
+            </ActionButton>
           )}
         </section>
       )}

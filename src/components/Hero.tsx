@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Search } from "lucide-react";
+import { ActionButton } from "./ActionButton";
 import { USERS, type User } from "../shared/library";
 import { BucketBuddy } from "./BucketBuddy";
 import { buttonStyles } from "./styles";
@@ -38,15 +39,14 @@ export function SignInHero({ busy, onSignIn }: SignInHeroProps) {
       <ul className="grid max-w-[640px] grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Sign in as">
         {USERS.map(({ id, name, about }) => (
           <li key={id}>
-            <button
-              type="button"
+            <ActionButton
               disabled={busy}
               onClick={() => onSignIn(id)}
               className={`${buttonStyles} h-full w-full flex-col gap-0! rounded-card! py-3!`}
             >
               <span>I'm {name}</span>
               <span className="text-[16px] font-normal">{about}</span>
-            </button>
+            </ActionButton>
           </li>
         ))}
       </ul>
@@ -97,15 +97,14 @@ export function SearchHero({ user, query, searching, onSearch }: SearchHeroProps
       <ul className="mt-5 flex flex-wrap gap-2" aria-label="Ideas to try">
         {user.ideas.map((idea) => (
           <li key={idea}>
-            <button
-              type="button"
+            <ActionButton
               // aria-disabled, not disabled: a disabled button drops keyboard focus
               aria-disabled={searching}
               onClick={() => !searching && onSearch(idea)}
               className="min-h-11 rounded-full bg-ink/30 px-4 text-[16px] transition-colors duration-150 hover:bg-ink/45 aria-disabled:cursor-not-allowed"
             >
               {idea}
-            </button>
+            </ActionButton>
           </li>
         ))}
       </ul>

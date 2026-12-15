@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Check, Pause, Play, Plus } from "lucide-react";
+import { ActionButton } from "./ActionButton";
 import { formatRange } from "../lib/format";
 import type { Moment } from "../shared/types";
 import { cardStyles, quietButtonStyles } from "./styles";
@@ -22,8 +23,7 @@ function ClipVideo({ hit }: { hit: Moment }) {
   }
 
   return (
-    <button
-      type="button"
+    <ActionButton
       onClick={toggle}
       aria-label={`${playing ? "Pause" : "Play"} ${hit.heading}`}
       className="group relative block aspect-video w-full overflow-hidden rounded-t-[12px] border-b-2 border-ink bg-canvas-deep"
@@ -53,7 +53,7 @@ function ClipVideo({ hit }: { hit: Moment }) {
       <span className="absolute bottom-3 left-3 rounded-full border-2 border-ink bg-surface px-2.5 text-[14px] font-semibold tabular-nums">
         {formatRange(hit)}
       </span>
-    </button>
+    </ActionButton>
   );
 }
 
@@ -74,8 +74,7 @@ export function ClipCard({ hit, picked, cutting, onToggle }: ClipCardProps) {
         <p className="mb-5 mt-2 flex-1 text-[16px] text-muted">
           {hit.detail}
         </p>
-        <button
-          type="button"
+        <ActionButton
           aria-pressed={picked}
           aria-label={`${label}: ${hit.heading}, ${formatRange(hit)}`}
           disabled={cutting}
@@ -88,7 +87,7 @@ export function ClipCard({ hit, picked, cutting, onToggle }: ClipCardProps) {
             <Plus size={18} strokeWidth={3} aria-hidden="true" />
           )}
           {label}
-        </button>
+        </ActionButton>
       </div>
     </li>
   );
